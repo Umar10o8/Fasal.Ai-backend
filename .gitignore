@@ -4,3 +4,8 @@ node_modules/
 *.log
 dist/
 coverage/
+
+# Any real env file (.env.production, .env.local, ...) stays out of git; only the examples are tracked
+.env.*
+!.env.example
+!.env.production.example
