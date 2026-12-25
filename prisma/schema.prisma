@@ -23,6 +23,8 @@ model User {
   fields                    FieldRecord[]
   fertilizerRecommendations FertilizerRecommendation[]
   profile                   UserProfile?
+  diseaseScans              DiseaseScan[]
+  pestScans                 PestScan[]
 }
 
 /// Settings page: contact details and farm defaults that Better Auth's User does not hold.
@@ -76,6 +78,38 @@ model FertilizerRecommendation {
   season      String
   region      String
   createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// One rice leaf photo checked by the disease model. The photo itself is not kept.
+model DiseaseScan {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The most likely class (e.g. "Leaf Blast", or "Healthy").
+  predicted  String
+  /// Probability of that class, 0..1.
+  confidence Float
+  /// The three most likely classes: [{ disease, probability }].
+  top3       Json
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// One photo checked by the pest detector. The photo itself is not kept.
+model PestScan {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// How many insects were found in the photo; 0 when none.
+  count     Int
+  /// The pest found most often, null when none was found.
+  topPest   String?
+  /// Per pest: [{ pest, count, max_confidence }], most frequent first.
+  summary   Json
+  createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
 }

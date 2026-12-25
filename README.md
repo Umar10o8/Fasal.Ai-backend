@@ -53,6 +53,7 @@ npm test
 | `RESEND_FROM_EMAIL` | for email | Must be on a domain verified in Resend. `onboarding@resend.dev` only delivers to the Resend account owner |
 | `REQUIRE_EMAIL_VERIFICATION` | no | `true` makes every API route answer 403 `EMAIL_NOT_VERIFIED` until the user enters their emailed code. Turn it on only when email delivery works, and set `VITE_REQUIRE_EMAIL_VERIFICATION=true` on the frontend with it |
 | `FERTILIZER_ML_SERVICE_URL` | for fertilizer | Base URL of the Python model service |
+| `VISION_ML_SERVICE_URL` | no | Base URL of the model service that holds the disease and pest models. Defaults to `FERTILIZER_ML_SERVICE_URL` |
 
 ## Deploying
 
@@ -80,6 +81,10 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | DELETE | `/api/fields/:id` | Delete a field |
 | POST | `/api/fertilizer` | Recommendation from the ML service for the 19 model inputs; saved to history |
 | GET | `/api/fertilizer/history?limit=20` | Saved recommendations, newest first |
+| POST | `/api/disease/detect` | Rice leaf photo (multipart field `image`; JPEG, PNG or WebP; up to 4 MB) to the disease model: most likely disease, confidence and top three; saved to history |
+| GET | `/api/disease/history?limit=8` | Saved leaf scans, newest first |
+| POST | `/api/pests/detect` | Photo (same form) to the pest model: every insect found with its box, and a count per pest; saved to history |
+| GET | `/api/pests/history?limit=8` | Saved pest scans, newest first |
 | GET | `/api/weather?city=Lahore` | Current weather, 7-day forecast, spray advice and alerts (Open-Meteo) |
 | GET | `/api/analytics/summary` | Totals and charts built from the fertilizer history |
 

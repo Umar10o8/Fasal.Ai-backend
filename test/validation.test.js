@@ -102,3 +102,77 @@ test('cors: only listed frontends and localhost are allowed', () => {
   assert.equal(isAllowedOrigin('https://localhost.evil.com'), false)
   assert.equal(isAllowedOrigin('not a url'), false)
 })
+
+// ---- photo scans -----------------------------------------------------------
+
+const { mlFailure, parseDiseaseResult, parsePestResult } = await import('../src/controllers/scanController.js')
+
+test('parseDiseaseResult keeps a well-formed answer and at most three alternatives', () => {
+  const result = parseDiseaseResult({
+    predicted_disease: 'Leaf Blast',
+    confidence: 0.91,
+    top3: [
+      { disease: 'Leaf Blast', probability: 0.91 },
+      { disease: 'Brown Spot', probability: 0.05 },
+      { disease: 'Healthy', probability: 0.02 },
+      { disease: 'Tungro', probability: 0.01 },
+      { disease: 7, probability: 0.5 },
+    ],
+    extra: 'dropped',
+  })
+  assert.deepEqual(result, {
+    predicted_disease: 'Leaf Blast',
+    confidence: 0.91,
+    top3: [
+      { disease: 'Leaf Blast', probability: 0.91 },
+      { disease: 'Brown Spot', probability: 0.05 },
+      { disease: 'Healthy', probability: 0.02 },
+    ],
+  })
+})
+
+test('parseDiseaseResult refuses an answer without a class or a probability', () => {
+  assert.equal(parseDiseaseResult(null), null)
+  assert.equal(parseDiseaseResult({ confidence: 0.9 }), null)
+  assert.equal(parseDiseaseResult({ predicted_disease: 'Tungro', confidence: 1.4 }), null)
+  assert.equal(parseDiseaseResult({ predicted_disease: 'Tungro', confidence: 'high' }), null)
+})
+
+test('parsePestResult drops malformed boxes and counts what is left', () => {
+  const result = parsePestResult({
+    count: 99,
+    detections: [
+      { pest: 'Gryllotalpidae', confidence: 0.9, box: [0.1, 0.1, 0.4, 0.5] },
+      { pest: 'Gryllotalpidae', confidence: 0.7, box: [0.5, 0.5, 0.8, 0.9] },
+      { pest: 'Trichoptera', confidence: 0.95, box: [0, 0, 0.2, 0.2] },
+      { pest: 'Trichoptera', confidence: 0.6, box: [0, 0, 1.7, 0.2] },
+      { pest: 'Trichoptera', confidence: 0.6, box: [0, 0, 0.2] },
+      { confidence: 0.6, box: [0, 0, 0.2, 0.2] },
+    ],
+    summary: [{ pest: 'made up', count: 50 }],
+    image: { width: 1280, height: 960 },
+  })
+  assert.equal(result.count, 3)
+  assert.equal(result.detections.length, 3)
+  assert.deepEqual(result.summary, [
+    { pest: 'Gryllotalpidae', count: 2, max_confidence: 0.9 },
+    { pest: 'Trichoptera', count: 1, max_confidence: 0.95 },
+  ])
+  assert.deepEqual(result.image, { width: 1280, height: 960 })
+})
+
+test('parsePestResult accepts a photo with no pests and refuses a non-answer', () => {
+  assert.deepEqual(parsePestResult({ detections: [] }), { count: 0, detections: [], summary: [], image: null })
+  assert.equal(parsePestResult({ count: 2 }), null)
+  assert.equal(parsePestResult(null), null)
+})
+
+test('mlFailure tells a bad photo from a model that is down', () => {
+  assert.equal(mlFailure(503, 'Pest model is not loaded', 'Pest identification').status, 503)
+  assert.deepEqual(mlFailure(400, 'The uploaded file is not a readable image', 'Disease detection'), {
+    status: 400,
+    message: 'The uploaded file is not a readable image',
+  })
+  assert.equal(mlFailure(413, [{ msg: 'x' }], 'Disease detection').status, 400)
+  assert.equal(mlFailure(500, 'boom', 'Disease detection').status, 502)
+})

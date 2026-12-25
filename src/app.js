@@ -7,6 +7,7 @@ import rootRoutes from './routes/index.js'
 import otpRoutes from './routes/otpRoutes.js'
 import fieldRoutes from './routes/fieldRoutes.js'
 import fertilizerRoutes from './routes/fertilizerRoutes.js'
+import { diseaseRoutes, pestRoutes } from './routes/scanRoutes.js'
 import weatherRoutes from './routes/weatherRoutes.js'
 import analyticsRoutes from './routes/analyticsRoutes.js'
 import profileRoutes from './routes/profileRoutes.js'
@@ -64,6 +65,8 @@ app.use('/api', rootRoutes)
 app.use('/api/otp', otpRoutes)
 app.use('/api/fields', fieldRoutes)
 app.use('/api/fertilizer', fertilizerRoutes)
+app.use('/api/disease', diseaseRoutes)
+app.use('/api/pests', pestRoutes)
 app.use('/api/weather', weatherRoutes)
 app.use('/api/analytics', analyticsRoutes)
 app.use('/api/profile', profileRoutes)

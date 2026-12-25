@@ -33,6 +33,15 @@ export const env = {
   frontendUrl: frontendOrigins[0] || defaultDevOrigins[0],
   /** Internal Python ML service (fasal.ai-ml); never called by the frontend directly. */
   fertilizerMlServiceUrl: (process.env.FERTILIZER_ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
+  /**
+   * The ML service that holds the disease and pest models. They need far more memory
+   * than the fertilizer model, so they may run on a different host; unset, the same one is used.
+   */
+  visionMlServiceUrl: (
+    process.env.VISION_ML_SERVICE_URL ||
+    process.env.FERTILIZER_ML_SERVICE_URL ||
+    'http://127.0.0.1:8000'
+  ).replace(/\/$/, ''),
   frontendOrigins: [...new Set([
     ...frontendOrigins,
     ...defaultDevOrigins,
