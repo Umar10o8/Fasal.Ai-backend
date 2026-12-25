@@ -86,7 +86,7 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | POST | `/api/pests/detect` | Photo (same form) to the pest model: every insect found with its box, and a count per pest; saved to history |
 | GET | `/api/pests/history?limit=8` | Saved pest scans, newest first |
 | GET | `/api/weather?city=Lahore` | Current weather, 7-day forecast, spray advice and alerts (Open-Meteo) |
-| GET | `/api/analytics/summary` | Totals and charts built from the fertilizer history |
+| GET | `/api/analytics/summary` | Totals and charts from the fertilizer history, plus leaf and pest scan counts (`scans`, and `diseaseScans` / `pestScans` per week) |
 
 ### Field body
 

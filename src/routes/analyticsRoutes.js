@@ -6,7 +6,7 @@ const router = Router()
 
 router.use(requireSession)
 
-// GET /api/analytics/summary → totals, per-fertilizer and per-crop counts, weekly activity, latest 5.
+// GET /api/analytics/summary → recommendation totals and charts, leaf and pest scan totals, weekly activity, latest 5.
 router.get('/summary', getAnalyticsSummary)
 
 export default router

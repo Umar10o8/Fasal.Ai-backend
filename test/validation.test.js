@@ -128,7 +128,16 @@ test('parseDiseaseResult keeps a well-formed answer and at most three alternativ
       { disease: 'Brown Spot', probability: 0.05 },
       { disease: 'Healthy', probability: 0.02 },
     ],
+    likely_leaf: true,
   })
+})
+
+test('parseDiseaseResult flags a picture only when the model service says it is not a leaf', () => {
+  const base = { predicted_disease: 'Leaf Blast', confidence: 0.7, top3: [] }
+  assert.equal(parseDiseaseResult(base).likely_leaf, true)
+  assert.equal(parseDiseaseResult({ ...base, leaf_check: { likely_leaf: true } }).likely_leaf, true)
+  assert.equal(parseDiseaseResult({ ...base, leaf_check: { likely_leaf: false } }).likely_leaf, false)
+  assert.equal(parseDiseaseResult({ ...base, leaf_check: 'nonsense' }).likely_leaf, true)
 })
 
 test('parseDiseaseResult refuses an answer without a class or a probability', () => {
@@ -175,4 +184,30 @@ test('mlFailure tells a bad photo from a model that is down', () => {
   })
   assert.equal(mlFailure(413, [{ msg: 'x' }], 'Disease detection').status, 400)
   assert.equal(mlFailure(500, 'boom', 'Disease detection').status, 502)
+})
+
+const { bucketByWeek, weekStart } = await import('../src/controllers/analyticsController.js')
+
+test('analytics: weekStart is the Monday of that week, in UTC', () => {
+  assert.equal(weekStart(new Date('2026-12-26T15:00:00Z')).toISOString(), '2026-12-21T00:00:00.000Z') // Saturday
+  assert.equal(weekStart(new Date('2026-12-21T00:00:00Z')).toISOString(), '2026-12-21T00:00:00.000Z') // Monday
+  assert.equal(weekStart(new Date('2026-12-20T23:59:59Z')).toISOString(), '2026-12-14T00:00:00.000Z') // Sunday
+})
+
+test('analytics: bucketByWeek counts per week and ignores rows outside the window', () => {
+  const firstWeek = new Date('2026-12-07T00:00:00Z')
+  const at = (iso) => ({ createdAt: new Date(iso) })
+  const counts = bucketByWeek(
+    [
+      at('2026-12-06T23:59:59Z'), // the week before: ignored
+      at('2026-12-07T00:00:00Z'),
+      at('2026-12-13T23:59:59Z'),
+      at('2026-12-21T08:00:00Z'),
+      at('2026-12-28T00:00:00Z'), // the week after: ignored
+    ],
+    firstWeek,
+    3,
+  )
+  assert.deepEqual(counts, [2, 0, 1])
+  assert.deepEqual(bucketByWeek([], firstWeek, 2), [0, 0])
 })

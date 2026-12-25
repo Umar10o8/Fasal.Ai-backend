@@ -51,7 +51,10 @@ export function parseDiseaseResult(body) {
     .filter((o) => typeof o?.disease === 'string' && isProbability(o.probability))
     .slice(0, 3)
     .map((o) => ({ disease: o.disease, probability: o.probability }))
-  return { predicted_disease: body.predicted_disease, confidence: body.confidence, top3 }
+  // False when the model service's picture check says this is probably not a leaf at all.
+  // Older model services do not send it; then nothing is flagged.
+  const likely_leaf = body.leaf_check?.likely_leaf !== false
+  return { predicted_disease: body.predicted_disease, confidence: body.confidence, top3, likely_leaf }
 }
 
 /** The pest model's answer, checked: { count, detections, summary, image } or null if it is not usable. */
