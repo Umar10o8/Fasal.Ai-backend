@@ -87,6 +87,7 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | GET | `/api/pests/history?limit=8` | Saved pest scans, newest first |
 | GET | `/api/weather?city=Lahore` | Current weather, 7-day forecast, spray advice and alerts (Open-Meteo) |
 | GET | `/api/analytics/summary` | Totals and charts from the fertilizer history, plus leaf and pest scan counts (`scans`, and `diseaseScans` / `pestScans` per week) |
+| GET | `/api/fields/:id/history` | What was run for one saved field: recommendations, leaf scans and pest scans. Send `fieldId` with `POST /api/fertilizer` (JSON) or the two `detect` endpoints (multipart text field) to link a result to a field |
 
 ### Field body
 

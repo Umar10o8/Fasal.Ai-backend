@@ -126,6 +126,31 @@ router.post('/', async (req, res, next) => {
   }
 })
 
+/**
+ * GET /api/fields/:id/history → what was run for this field, newest first:
+ * { field, recommendations[], diseaseScans[], pestScans[] } (at most 20 of each).
+ */
+router.get('/:id/history', async (req, res, next) => {
+  try {
+    const field = await prisma.fieldRecord.findFirst({ where: { id: req.params.id, userId: req.user.id } })
+    if (!field) return res.status(404).json({ success: false, message: 'Field not found' })
+
+    const where = { userId: req.user.id, fieldId: field.id }
+    const latest = { where, orderBy: { createdAt: 'desc' }, take: 20 }
+    const [recommendations, diseaseScans, pestScans] = await Promise.all([
+      prisma.fertilizerRecommendation.findMany({
+        ...latest,
+        select: { id: true, recommended: true, confidence: true, crop: true, season: true, createdAt: true },
+      }),
+      prisma.diseaseScan.findMany({ ...latest, select: { id: true, predicted: true, confidence: true, createdAt: true } }),
+      prisma.pestScan.findMany({ ...latest, select: { id: true, count: true, topPest: true, createdAt: true } }),
+    ])
+    res.json({ success: true, data: { field, recommendations, diseaseScans, pestScans } })
+  } catch (err) {
+    next(err)
+  }
+})
+
 router.patch('/:id', async (req, res, next) => {
   try {
     const { data, error } = validateField(req.body, true)

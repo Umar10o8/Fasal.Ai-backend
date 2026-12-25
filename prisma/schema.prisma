@@ -57,6 +57,10 @@ model FieldRecord {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  fertilizerRecommendations FertilizerRecommendation[]
+  diseaseScans              DiseaseScan[]
+  pestScans                 PestScan[]
+
   @@index([userId, createdAt])
 }
 
@@ -77,9 +81,13 @@ model FertilizerRecommendation {
   crop        String
   season      String
   region      String
+  /// The saved field this was run for, if the user picked one.
+  fieldId     String?
+  field       FieldRecord? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([fieldId])
 }
 
 /// One rice leaf photo checked by the disease model. The photo itself is not kept.
@@ -93,9 +101,13 @@ model DiseaseScan {
   confidence Float
   /// The three most likely classes: [{ disease, probability }].
   top3       Json
+  /// The saved field this was run for, if the user picked one.
+  fieldId     String?
+  field       FieldRecord? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([fieldId])
 }
 
 /// One photo checked by the pest detector. The photo itself is not kept.
@@ -109,9 +121,13 @@ model PestScan {
   topPest   String?
   /// Per pest: [{ pest, count, max_confidence }], most frequent first.
   summary   Json
+  /// The saved field this was run for, if the user picked one.
+  fieldId     String?
+  field       FieldRecord? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([fieldId])
 }
 
 model Session {

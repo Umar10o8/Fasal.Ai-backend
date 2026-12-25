@@ -1,6 +1,7 @@
 import multer from 'multer'
 import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
+import { ownedFieldId } from '../lib/fieldLink.js'
 
 /*
  * Photo scans: rice leaf disease and rice pest detection. The photo goes to the
@@ -133,7 +134,9 @@ function scanHandler({ tag, what, path, parse, save }) {
       if (!result) return res.status(502).json({ success: false, message: `${what} gave an answer we could not read` })
 
       // A failed save never costs the user the answer.
-      const historyId = await save(req.user.id, result).catch((err) => {
+      // Multipart text field `fieldId`: the saved field this photo is from, optional.
+      const fieldId = await ownedFieldId(req.user.id, req.body?.fieldId)
+      const historyId = await save(req.user.id, result, fieldId).catch((err) => {
         console.error(`[${tag}] could not save scan:`, err.message)
         return null
       })
@@ -150,9 +153,9 @@ export const detectDisease = scanHandler({
   what: 'Disease detection',
   path: '/predict/disease',
   parse: parseDiseaseResult,
-  save: async (userId, result) => {
+  save: async (userId, result, fieldId) => {
     const record = await prisma.diseaseScan.create({
-      data: { userId, predicted: result.predicted_disease, confidence: result.confidence, top3: result.top3 },
+      data: { userId, fieldId, predicted: result.predicted_disease, confidence: result.confidence, top3: result.top3 },
       select: { id: true },
     })
     return record.id
@@ -165,9 +168,9 @@ export const detectPests = scanHandler({
   what: 'Pest identification',
   path: '/predict/pest',
   parse: parsePestResult,
-  save: async (userId, result) => {
+  save: async (userId, result, fieldId) => {
     const record = await prisma.pestScan.create({
-      data: { userId, count: result.count, topPest: result.summary[0]?.pest ?? null, summary: result.summary },
+      data: { userId, fieldId, count: result.count, topPest: result.summary[0]?.pest ?? null, summary: result.summary },
       select: { id: true },
     })
     return record.id

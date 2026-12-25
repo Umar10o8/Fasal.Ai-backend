@@ -1,5 +1,6 @@
 import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
+import { ownedFieldId } from '../lib/fieldLink.js'
 
 // The 19 inputs of the fertilizer model, as fasal.ai-ml/app/schemas.py (FertilizerInput) defines them.
 const NUMBER_FIELDS = [
@@ -94,14 +95,15 @@ export async function recommendFertilizer(req, res, next) {
     }
 
     // Kept for the user's history and Analytics. A failed save never costs them the answer.
-    const historyId = await saveRecommendation(req.user.id, data, body)
+    const fieldId = await ownedFieldId(req.user.id, req.body.fieldId)
+    const historyId = await saveRecommendation(req.user.id, data, body, fieldId)
     res.json({ success: true, data: { ...body, historyId } })
   } catch (err) {
     next(err)
   }
 }
 
-async function saveRecommendation(userId, input, result) {
+async function saveRecommendation(userId, input, result, fieldId = null) {
   const top3 = Array.isArray(result?.top3) ? result.top3 : []
   const confidence = top3.find((o) => o.fertilizer === result?.recommended_fertilizer)?.probability ?? top3[0]?.probability
   if (typeof result?.recommended_fertilizer !== 'string' || !Number.isFinite(confidence)) return null
@@ -109,6 +111,7 @@ async function saveRecommendation(userId, input, result) {
     const record = await prisma.fertilizerRecommendation.create({
       data: {
         userId,
+        fieldId,
         input,
         recommended: result.recommended_fertilizer,
         top3,
