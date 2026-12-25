@@ -73,7 +73,7 @@ export const sendVerificationEmail = async (email, otp) => {
                   <tr>
                     <td style="background-color:#f9fafb;padding:20px 40px;text-align:center;border-top:1px solid #f0f0f0;">
                       <p style="margin:0;font-size:12px;color:#9ca3af;">
-                        © 2024 FasalAI — Smart Farming for Pakistan 🌾
+                        © 2026 FasalAI — Smart Farming for Pakistan 🌾
                       </p>
                     </td>
                   </tr>
@@ -101,5 +101,57 @@ export const sendVerificationEmail = async (email, otp) => {
     }
 
     throw new Error(message)
+  }
+}
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+/**
+ * Emails the link that opens the reset-password page. Never throws: Better Auth
+ * answers the same whether or not the address has an account, and a mail failure
+ * must not change that. Outside production the link is also logged, so the flow
+ * can be tested without a mail sender.
+ */
+export const sendPasswordResetEmail = async (email, url) => {
+  if (env.nodeEnv !== 'production') {
+    console.log(`[email] Password reset link for ${email}: ${url}`)
+  }
+  try {
+    const { error } = await getResend().emails.send({
+      from: FROM_ADDRESS,
+      to: email,
+      subject: 'Reset your FasalAI password',
+      html: `
+        <div style="margin:0;padding:32px 0;background-color:#f4f6f4;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);padding:32px;text-align:center;font-size:28px;font-weight:700;color:#ffffff;">
+                FasalAI
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:40px;text-align:center;">
+                <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#111827;">Reset your password</h1>
+                <p style="margin:0 0 28px;font-size:15px;line-height:1.6;color:#4b5563;">
+                  Press the button below to choose a new password. This link works for 1 hour.
+                </p>
+                <a href="${escapeHtml(url)}" style="display:inline-block;background-color:#15803d;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 32px;border-radius:10px;">
+                  Choose a new password
+                </a>
+                <p style="margin:28px 0 0;font-size:13px;line-height:1.6;color:#9ca3af;">
+                  If you didn't ask to reset your password, ignore this email. Your password stays the same.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </div>
+      `,
+    })
+    if (error) throw error
+    return { emailSent: true }
+  } catch (error) {
+    console.warn(`[email] Password reset email not sent: ${error?.message || error}`)
+    return { emailSent: false }
   }
 }

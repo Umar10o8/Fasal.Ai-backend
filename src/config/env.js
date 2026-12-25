@@ -24,12 +24,12 @@ export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   databaseUrl: process.env.DATABASE_URL,
-  jwtSecret: process.env.JWT_SECRET || 'fasal-ai-dev-secret',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   betterAuthSecret: process.env.BETTER_AUTH_SECRET,
   betterAuthUrl: process.env.BETTER_AUTH_URL,
   resendApiKey: process.env.RESEND_API_KEY,
   resendFromEmail: process.env.RESEND_FROM_EMAIL || 'FasalAI <onboarding@resend.dev>',
+  /** When true, API routes answer 403 EMAIL_NOT_VERIFIED until the user enters their emailed code. */
+  requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
   frontendUrl: frontendOrigins[0] || defaultDevOrigins[0],
   /** Internal Python ML service (fasal.ai-ml); never called by the frontend directly. */
   fertilizerMlServiceUrl: (process.env.FERTILIZER_ML_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
@@ -40,9 +40,8 @@ export const env = {
     'https://fasal-ai-lemon.vercel.app',
     'https://fasal-ai-one.vercel.app',
   ])],
-  /** Better Auth supports wildcards like https://*.vercel.app */
+  /** Local dev on any port. Other deployments (e.g. Vercel previews) go in FRONTEND_URL. */
   trustedOriginPatterns: [
-    'https://*.vercel.app',
     'http://localhost:*',
     'http://127.0.0.1:*',
   ],
@@ -55,8 +54,9 @@ export const isAllowedOrigin = (origin) => {
   try {
     const { hostname, protocol } = new URL(origin)
     if (protocol !== 'http:' && protocol !== 'https:') return false
-    if (hostname === 'localhost' || hostname === '127.0.0.1') return true
-    if (hostname.endsWith('.vercel.app')) return true
+    // Any other site, including other *.vercel.app projects, must be listed in FRONTEND_URL:
+    // these requests carry the user's session cookie.
+    if (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1')) return true
   } catch {
     return false
   }

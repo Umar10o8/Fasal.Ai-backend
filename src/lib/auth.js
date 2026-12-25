@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { env } from "../config/env.js"
 import { prisma } from "./prisma.js"
+import { sendPasswordResetEmail } from "./email.js"
 
 export const auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -15,7 +16,14 @@ export const auth = betterAuth({
   ],
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false
+    // Verification is by emailed code (routes/otpRoutes.js) and enforced in
+    // middleware/requireSession.js, so sign-in itself stays open.
+    requireEmailVerification: false,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendPasswordResetEmail(user.email, url)
+    },
   },
   // Cross-site cookies needed when frontend (Vercel) and API (Railway) differ
   ...(env.nodeEnv === 'production'

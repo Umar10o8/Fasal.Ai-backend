@@ -13,7 +13,7 @@ const MAX_LENGTH = {
   notes: 1000,
 }
 
-function validateField(body, partial = false) {
+export function validateField(body, partial = false) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Request body must be a JSON object' }
   }

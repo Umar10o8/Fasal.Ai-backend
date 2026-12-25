@@ -22,6 +22,22 @@ model User {
   accounts                  Account[]
   fields                    FieldRecord[]
   fertilizerRecommendations FertilizerRecommendation[]
+  profile                   UserProfile?
+}
+
+/// Settings page: contact details and farm defaults that Better Auth's User does not hold.
+model UserProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone         String?
+  district      String?
+  farmLocation  String?
+  areaUnit      String   @default("acre")
+  /// Show weather alerts in the header's notification bell.
+  weatherAlerts Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model FieldRecord {
@@ -108,5 +124,7 @@ model OTPVerification {
   otp       String
   expiresAt DateTime
   verified  Boolean  @default(false)
+  /// Wrong codes entered since this code was issued; the code is void after 5.
+  attempts  Int      @default(0)
   createdAt DateTime @default(now())
 }

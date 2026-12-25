@@ -3,6 +3,7 @@ const GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search'
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
 const WEATHER_TIMEOUT_MS = 10_000
 const CACHE_MS = 10 * 60 * 1000
+const CACHE_MAX_CITIES = 200
 
 // Spray and alert thresholds.
 const SPRAY_MAX_HUMIDITY = 80
@@ -23,7 +24,7 @@ class WeatherError extends Error {
 }
 
 /** WMO weather code → label and the icon name the frontend draws. */
-function describeCode(code) {
+export function describeCode(code) {
   if (code === 0) return { condition: 'Clear sky', icon: 'sun' }
   if (code === 1) return { condition: 'Mainly clear', icon: 'sun' }
   if (code === 2) return { condition: 'Partly cloudy', icon: 'cloud-sun' }
@@ -81,7 +82,7 @@ function dayLabel(date) {
   })
 }
 
-function sprayAdvice(current, today) {
+export function sprayAdvice(current, today) {
   const reasons = []
   // Stable ids beside the English text, so clients can show the reasons in their own language.
   const reasonIds = []
@@ -104,7 +105,7 @@ function sprayAdvice(current, today) {
  * The first day each risk appears in the forecast, with its worst value over the week.
  * `value` is the number in the description (°C, %, km/h), for clients that word it themselves.
  */
-function weatherAlerts(current, daily) {
+export function weatherAlerts(current, daily) {
   const alerts = []
   const first = (test) => daily.find(test)
 
@@ -239,6 +240,8 @@ export async function getWeather(req, res, next) {
 
   try {
     const data = await buildWeather(city)
+    // Oldest entry out first, so a stream of different city names cannot grow the cache without limit.
+    if (cache.size >= CACHE_MAX_CITIES) cache.delete(cache.keys().next().value)
     cache.set(key, { data, expires: Date.now() + CACHE_MS })
     return res.json({ success: true, data })
   } catch (err) {
