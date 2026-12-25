@@ -11,6 +11,7 @@ import { diseaseRoutes, pestRoutes } from './routes/scanRoutes.js'
 import weatherRoutes from './routes/weatherRoutes.js'
 import analyticsRoutes from './routes/analyticsRoutes.js'
 import profileRoutes from './routes/profileRoutes.js'
+import cronRoutes from './routes/cronRoutes.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -70,6 +71,7 @@ app.use('/api/pests', pestRoutes)
 app.use('/api/weather', weatherRoutes)
 app.use('/api/analytics', analyticsRoutes)
 app.use('/api/profile', profileRoutes)
+app.use('/api/cron', cronRoutes)
 
 app.use(notFound)
 app.use(errorHandler)

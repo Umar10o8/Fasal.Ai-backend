@@ -38,6 +38,11 @@ model UserProfile {
   areaUnit      String   @default("acre")
   /// Show weather alerts in the header's notification bell.
   weatherAlerts Boolean  @default(true)
+  /// Email new weather warnings for the district (opt-in; needs a verified address).
+  emailAlerts   Boolean  @default(false)
+  /// When the last warning email went out, and which warnings it held (see lib/weatherAlertEmails.js).
+  lastAlertEmailAt DateTime?
+  lastAlertKey  String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

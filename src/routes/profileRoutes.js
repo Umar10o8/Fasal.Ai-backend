@@ -6,7 +6,7 @@ const router = Router()
 
 const MAX_LENGTH = { firstName: 50, lastName: 50, phone: 20, district: 80, farmLocation: 150 }
 const PROFILE_TEXT = ['phone', 'district', 'farmLocation']
-const DEFAULTS = { phone: null, district: null, farmLocation: null, areaUnit: 'acre', weatherAlerts: true }
+const DEFAULTS = { phone: null, district: null, farmLocation: null, areaUnit: 'acre', weatherAlerts: true, emailAlerts: false }
 
 /**
  * Checks a PATCH /api/profile body. Returns { user, profile } holding only the
@@ -55,6 +55,11 @@ export function validateProfile(body) {
     profile.weatherAlerts = body.weatherAlerts
   }
 
+  if (Object.hasOwn(body, 'emailAlerts')) {
+    if (typeof body.emailAlerts !== 'boolean') return { error: 'emailAlerts must be true or false' }
+    profile.emailAlerts = body.emailAlerts
+  }
+
   if (Object.keys(user).length === 0 && Object.keys(profile).length === 0) {
     return { error: 'Provide at least one field to update' }
   }
@@ -74,6 +79,7 @@ function toProfile(user, profile) {
     farmLocation: profile?.farmLocation ?? DEFAULTS.farmLocation,
     areaUnit: profile?.areaUnit ?? DEFAULTS.areaUnit,
     weatherAlerts: profile?.weatherAlerts ?? DEFAULTS.weatherAlerts,
+    emailAlerts: profile?.emailAlerts ?? DEFAULTS.emailAlerts,
   }
 }
 

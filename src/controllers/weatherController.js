@@ -226,23 +226,27 @@ async function buildWeather(city) {
   }
 }
 
+/** The forecast for a city name, from the short-lived cache when it is there. Throws WeatherError. */
+export async function getWeatherFor(city) {
+  const key = city.toLowerCase()
+  const cached = cache.get(key)
+  if (cached && cached.expires > Date.now()) return cached.data
+
+  const data = await buildWeather(city)
+  // Oldest entry out first, so a stream of different city names cannot grow the cache without limit.
+  if (cache.size >= CACHE_MAX_CITIES) cache.delete(cache.keys().next().value)
+  cache.set(key, { data, expires: Date.now() + CACHE_MS })
+  return data
+}
+
 export async function getWeather(req, res, next) {
   const city = typeof req.query.city === 'string' ? req.query.city.trim() : ''
   if (!city || city.length > 80) {
     return res.status(400).json({ success: false, message: 'Enter a city name' })
   }
 
-  const key = city.toLowerCase()
-  const cached = cache.get(key)
-  if (cached && cached.expires > Date.now()) {
-    return res.json({ success: true, data: cached.data })
-  }
-
   try {
-    const data = await buildWeather(city)
-    // Oldest entry out first, so a stream of different city names cannot grow the cache without limit.
-    if (cache.size >= CACHE_MAX_CITIES) cache.delete(cache.keys().next().value)
-    cache.set(key, { data, expires: Date.now() + CACHE_MS })
+    const data = await getWeatherFor(city)
     return res.json({ success: true, data })
   } catch (err) {
     if (err instanceof WeatherError) {

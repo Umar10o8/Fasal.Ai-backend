@@ -155,3 +155,69 @@ export const sendPasswordResetEmail = async (email, url) => {
     return { emailSent: false }
   }
 }
+
+const ALERT_COLOURS = { red: '#b91c1c', amber: '#b45309' }
+
+/** The warning email as HTML. Exported for tests; all forecast text is escaped. */
+export function weatherAlertHtml({ firstName, place, alerts, settingsUrl }) {
+  const rows = alerts
+    .map(
+      (alert) => `
+            <tr>
+              <td style="padding:14px 16px;border-left:4px solid ${ALERT_COLOURS[alert.severity] || ALERT_COLOURS.amber};background-color:#f9fafb;">
+                <div style="font-size:15px;font-weight:700;color:#111827;">${escapeHtml(alert.title)}${alert.dateLabel ? ` · ${escapeHtml(alert.dateLabel)}` : ''}</div>
+                <div style="margin-top:4px;font-size:14px;line-height:1.6;color:#4b5563;">${escapeHtml(alert.description)}</div>
+              </td>
+            </tr>
+            <tr><td style="height:10px;"></td></tr>`,
+    )
+    .join('')
+  return `
+        <div style="margin:0;padding:32px 0;background-color:#f4f6f4;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);padding:28px 32px;font-size:24px;font-weight:700;color:#ffffff;">
+                FasalAI
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:32px;">
+                <h1 style="margin:0 0 8px;font-size:20px;font-weight:700;color:#111827;">Weather warning for ${escapeHtml(place)}</h1>
+                <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#4b5563;">
+                  ${firstName ? `Hello ${escapeHtml(firstName)}, the` : 'The'} 7-day forecast shows the following for your district.
+                </p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}
+                </table>
+                <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#6b7280;">
+                  Forecast from Open-Meteo. A forecast can be wrong, so check conditions in your own field before acting.
+                </p>
+                <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#9ca3af;">
+                  You get this email because weather warning emails are turned on in your FasalAI settings.
+                  <a href="${escapeHtml(settingsUrl)}" style="color:#15803d;">Turn them off</a>.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </div>
+      `
+}
+
+/**
+ * Emails the weather warnings for a user's district. Resolves to true when the mail
+ * service accepted it. Never throws: one failed address must not stop the run.
+ */
+export const sendWeatherAlertEmail = async (email, { firstName, place, alerts }) => {
+  try {
+    const { error } = await getResend().emails.send({
+      from: FROM_ADDRESS,
+      to: email,
+      subject: `Weather warning for ${place}: ${alerts.map((alert) => alert.title).join(', ')}`,
+      html: weatherAlertHtml({ firstName, place, alerts, settingsUrl: `${env.frontendUrl}/settings` }),
+    })
+    if (error) throw error
+    return true
+  } catch (error) {
+    console.warn(`[email] Weather alert email not sent: ${error?.message || error}`)
+    return false
+  }
+}

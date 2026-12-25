@@ -211,3 +211,43 @@ test('analytics: bucketByWeek counts per week and ignores rows outside the windo
   assert.deepEqual(counts, [2, 0, 1])
   assert.deepEqual(bucketByWeek([], firstWeek, 2), [0, 0])
 })
+
+test('weather alert emails: only real warnings, never the same one twice', async () => {
+  const { alertsWorthEmailing, alertKey, shouldEmail } = await import('../src/lib/weatherAlertEmails.js')
+  const { hasCronSecret } = await import('../src/routes/cronRoutes.js')
+  const { weatherAlertHtml } = await import('../src/lib/email.js')
+  const { validateProfile } = await import('../src/routes/profileRoutes.js')
+
+  const forecast = [
+    { id: 'rain', date: '2026-12-28', severity: 'amber', title: 'Rain likely', description: '80% chance <b>', dateLabel: 'Mon 28 Dec' },
+    { id: 'humidity', date: '2026-12-26', severity: 'amber', title: 'High humidity', description: 'x' },
+    { id: 'heat', date: '2026-12-27', severity: 'red', title: 'Heatwave warning', description: 'y' },
+  ]
+  const alerts = alertsWorthEmailing(forecast)
+  assert.deepEqual(alerts.map((a) => a.id), ['rain', 'heat'])
+  assert.deepEqual(alertsWorthEmailing([{ id: 'clear' }]), [])
+  assert.equal(alertKey(alerts), 'heat@2026-12-27|rain@2026-12-28')
+
+  const now = new Date('2026-12-26T06:00:00Z')
+  assert.equal(shouldEmail({ lastAlertKey: null, lastAlertEmailAt: null }, alerts, now), true)
+  assert.equal(shouldEmail({ lastAlertKey: null, lastAlertEmailAt: null }, [], now), false)
+  // The same warnings were already sent.
+  assert.equal(shouldEmail({ lastAlertKey: alertKey(alerts), lastAlertEmailAt: new Date('2026-12-24T06:00:00Z') }, alerts, now), false)
+  // New warnings, but an email went out 5 hours ago.
+  assert.equal(shouldEmail({ lastAlertKey: 'frost@2026-12-26', lastAlertEmailAt: new Date('2026-12-26T01:00:00Z') }, alerts, now), false)
+  assert.equal(shouldEmail({ lastAlertKey: 'frost@2026-12-26', lastAlertEmailAt: new Date('2026-12-25T06:00:00Z') }, alerts, now), true)
+
+  assert.equal(hasCronSecret('Bearer s3cret', 's3cret'), true)
+  assert.equal(hasCronSecret('Bearer wrong!', 's3cret'), false)
+  assert.equal(hasCronSecret('Bearer s3cret', ''), false)
+  assert.equal(hasCronSecret(undefined, 's3cret'), false)
+
+  const html = weatherAlertHtml({ firstName: '<Ali>', place: 'Multan', alerts, settingsUrl: 'https://example.com/settings' })
+  assert.match(html, /Weather warning for Multan/)
+  assert.match(html, /Hello &lt;Ali&gt;/)
+  assert.match(html, /80% chance &lt;b&gt;/)
+  assert.doesNotMatch(html, /<b>/)
+
+  assert.deepEqual(validateProfile({ emailAlerts: true }).profile, { emailAlerts: true })
+  assert.match(validateProfile({ emailAlerts: 'yes' }).error, /emailAlerts/)
+})
