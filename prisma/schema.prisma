@@ -25,6 +25,7 @@ model User {
   profile                   UserProfile?
   diseaseScans              DiseaseScan[]
   pestScans                 PestScan[]
+  adviceOverrides           AdviceOverride[]
 }
 
 /// Settings page: contact details and farm defaults that Better Auth's User does not hold.
@@ -182,4 +183,25 @@ model OTPVerification {
   /// Wrong codes entered since this code was issued; the code is void after 5.
   attempts  Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+/// A correction to one piece of the app's built-in advice, written by an admin.
+/// The frontend shows `text` in place of its own text for that disease or pest.
+model AdviceOverride {
+  id          String   @id @default(cuid())
+  /// "disease" or "pest"
+  kind        String
+  /// The model's class name, e.g. "Leaf Blast" or "Chilo suppressalis"
+  key         String
+  /// "en", "ur" or "sd"
+  lang        String
+  /// Which text: signs, action, prevention (disease); signs, chemical, ipm (pest)
+  field       String
+  text        String
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([kind, key, lang, field])
 }

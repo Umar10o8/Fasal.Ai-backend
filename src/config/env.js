@@ -31,6 +31,11 @@ export const env = {
   /** When true, API routes answer 403 EMAIL_NOT_VERIFIED until the user enters their emailed code. */
   requireEmailVerification: process.env.REQUIRE_EMAIL_VERIFICATION === 'true',
   frontendUrl: frontendOrigins[0] || defaultDevOrigins[0],
+  /** Verified addresses allowed into /api/admin/* (comma-separated, lower-cased here). */
+  adminEmails: (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean),
   /** Shared secret for /api/cron/* (scheduled jobs). Unset, those routes answer 503. */
   cronSecret: process.env.CRON_SECRET || '',
   /** Internal Python ML service (fasal.ai-ml); never called by the frontend directly. */

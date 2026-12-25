@@ -51,6 +51,7 @@ npm test
 | `FRONTEND_URL` | production | Comma-separated frontend origins allowed to call the API. Localhost is always allowed. Other sites, Vercel preview URLs included, are refused unless listed |
 | `RESEND_API_KEY` | for email | Without it no email is sent; outside production the code or link is returned or logged instead |
 | `RESEND_FROM_EMAIL` | for email | Must be on a domain verified in Resend. `onboarding@resend.dev` only delivers to the Resend account owner |
+| `ADMIN_EMAILS` | for the admin page | Comma-separated addresses allowed into `/api/admin/*`. The address must also be verified |
 | `CRON_SECRET` | for alert emails | Long random string for the scheduled job at `/api/cron/weather-alerts`. Unset, that route answers 503. On Vercel, setting it makes Vercel Cron send it by itself |
 | `REQUIRE_EMAIL_VERIFICATION` | no | `true` makes every API route answer 403 `EMAIL_NOT_VERIFIED` until the user enters their emailed code. Turn it on only when email delivery works, and set `VITE_REQUIRE_EMAIL_VERIFICATION=true` on the frontend with it |
 | `FERTILIZER_ML_SERVICE_URL` | for fertilizer | Base URL of the Python model service |
@@ -88,6 +89,9 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | GET | `/api/pests/history?limit=8` | Saved pest scans, newest first |
 | GET | `/api/weather?city=Lahore` | Current weather, 7-day forecast, spray advice and alerts (Open-Meteo) |
 | GET, POST | `/api/cron/weather-alerts` | Scheduled job, not for the frontend. Needs `Authorization: Bearer <CRON_SECRET>`. Emails new heat, frost, rain and wind warnings for the saved district to users with `emailAlerts` on and a verified address; the same warning is not sent twice and nobody gets more than one email in 20 hours. `vercel.json` runs it daily at 01:00 UTC (06:00 in Pakistan) |
+| GET | `/api/advice` | Corrections to the built-in disease and pest advice, for the app to show in place of its own text |
+| GET | `/api/admin/summary` | Admins only. Usage counts across all users (no names or addresses) |
+| PUT | `/api/admin/advice` | Admins only. Save one correction: `{ kind: disease or pest, key, lang: en, ur or sd, field, text }`. Empty `text` removes it |
 | GET | `/api/analytics/summary` | Totals and charts from the fertilizer history, plus leaf and pest scan counts (`scans`, and `diseaseScans` / `pestScans` per week) |
 | GET | `/api/fields/:id/history` | What was run for one saved field: recommendations, leaf scans and pest scans. Send `fieldId` with `POST /api/fertilizer` (JSON) or the two `detect` endpoints (multipart text field) to link a result to a field |
 

@@ -251,3 +251,25 @@ test('weather alert emails: only real warnings, never the same one twice', async
   assert.deepEqual(validateProfile({ emailAlerts: true }).profile, { emailAlerts: true })
   assert.match(validateProfile({ emailAlerts: 'yes' }).error, /emailAlerts/)
 })
+
+test('admin: who is an admin, and what an advice correction may hold', async () => {
+  const { isAdminEmail } = await import('../src/middleware/requireAdmin.js')
+  const { validateAdvice } = await import('../src/routes/adminRoutes.js')
+
+  assert.equal(isAdminEmail('Boss@Example.com ', ['boss@example.com']), true)
+  assert.equal(isAdminEmail('farmer@example.com', ['boss@example.com']), false)
+  assert.equal(isAdminEmail('boss@example.com', []), false)
+  assert.equal(isAdminEmail(undefined, ['boss@example.com']), false)
+
+  const good = { kind: 'disease', key: ' Leaf Blast ', lang: 'ur', field: 'action', text: '  نیا مشورہ  ' }
+  assert.deepEqual(validateAdvice(good).value, { kind: 'disease', key: 'Leaf Blast', lang: 'ur', field: 'action', text: 'نیا مشورہ' })
+  assert.equal(validateAdvice({ ...good, text: '' }).value.text, '')
+  assert.match(validateAdvice({ ...good, kind: 'weather' }).error, /kind/)
+  assert.match(validateAdvice({ ...good, kind: '__proto__' }).error, /kind/)
+  assert.match(validateAdvice({ ...good, lang: 'fr' }).error, /lang/)
+  assert.match(validateAdvice({ ...good, field: 'chemical' }).error, /field/)
+  assert.equal(validateAdvice({ ...good, kind: 'pest', field: 'chemical' }).value.field, 'chemical')
+  assert.match(validateAdvice({ ...good, text: 'x'.repeat(1501) }).error, /1500/)
+  assert.match(validateAdvice({ ...good, text: 5 }).error, /text/)
+  assert.match(validateAdvice([]).error, /JSON object/)
+})

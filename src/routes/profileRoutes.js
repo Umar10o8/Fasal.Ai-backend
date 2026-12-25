@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../lib/prisma.js'
 import { requireSession } from '../middleware/requireSession.js'
+import { isAdminEmail } from '../middleware/requireAdmin.js'
 
 const router = Router()
 
@@ -74,6 +75,8 @@ function toProfile(user, profile) {
     lastName: user.lastName || fallback.slice(1).join(' '),
     email: user.email,
     emailVerified: user.emailVerified,
+    // Shows the admin page in the app; the API checks again on every admin request.
+    isAdmin: Boolean(user.emailVerified) && isAdminEmail(user.email),
     phone: profile?.phone ?? DEFAULTS.phone,
     district: profile?.district ?? DEFAULTS.district,
     farmLocation: profile?.farmLocation ?? DEFAULTS.farmLocation,
