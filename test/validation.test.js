@@ -273,3 +273,63 @@ test('admin: who is an admin, and what an advice correction may hold', async () 
   assert.match(validateAdvice({ ...good, text: 5 }).error, /text/)
   assert.match(validateAdvice([]).error, /JSON object/)
 })
+
+test('hosted model APIs: their answers become the shape the app already uses', async () => {
+  const { fromSpaceDisease, fromSpaceFertilizer, fromSpacePest } = await import('../src/lib/hfSpaces.js')
+  const { parseDiseaseResult, parsePestResult } = await import('../src/controllers/scanController.js')
+
+  const disease = parseDiseaseResult(
+    fromSpaceDisease({
+      status: 'success',
+      predicted_disease: 'Bacterial Blight',
+      confidence_percentage: 99.99,
+      top_3_predictions: [
+        { class_id: 0, disease: 'Bacterial Blight', confidence_percentage: 99.99 },
+        { class_id: 3, disease: 'Brown Spot', confidence_percentage: 0.01 },
+      ],
+      disease_details: { severity: 'High', treatment: 'x' },
+    }),
+  )
+  assert.equal(disease.predicted_disease, 'Bacterial Blight')
+  assert.ok(Math.abs(disease.confidence - 0.9999) < 1e-9)
+  assert.deepEqual(disease.top3.map((o) => o.disease), ['Bacterial Blight', 'Brown Spot'])
+  assert.equal(disease.likely_leaf, true)
+  // An answer without the expected fields is refused, not passed on half-empty.
+  assert.equal(parseDiseaseResult(fromSpaceDisease({ status: 'error' })), null)
+  assert.equal(parseDiseaseResult(fromSpaceDisease(null)), null)
+
+  const fertilizer = fromSpaceFertilizer({
+    recommended_fertilizer: 'Urea',
+    confidence_percentage: 82.08,
+    application_tip: 'Apply in split doses.',
+    top_3_recommendations: [
+      { fertilizer: 'Urea', confidence_percentage: 82.08, tip: '...' },
+      { fertilizer: 'DAP', confidence_percentage: 13.23, tip: '...' },
+      { fertilizer: 'NPK', confidence_percentage: 3.53, tip: '...' },
+    ],
+  })
+  assert.equal(fertilizer.recommended_fertilizer, 'Urea')
+  assert.deepEqual(fertilizer.top3.map((o) => o.fertilizer), ['Urea', 'DAP', 'NPK'])
+  assert.ok(Math.abs(fertilizer.top3[0].probability - 0.8208) < 1e-9)
+  assert.equal(fertilizer.application_tip, 'Apply in split doses.')
+  assert.deepEqual(fromSpaceFertilizer({ recommended_fertilizer: 'Urea', confidence_percentage: 70 }).top3, [{ fertilizer: 'Urea', probability: 0.7 }])
+  assert.equal(fromSpaceFertilizer({ status: 'error' }), null)
+
+  const pests = parsePestResult(
+    fromSpacePest({
+      image_dimensions: { width: 640, height: 547 },
+      total_detections: 3,
+      detections: [
+        { scientific_name: 'Anomala corpulenta', common_name: 'Broad Leaf Chafer Beetle', confidence_percentage: 88.02, bbox_normalized: [0.1, 0.2, 0.3, 0.4] },
+        { scientific_name: 'Anomala corpulenta', confidence_percentage: 60, bbox_normalized: [0.5, 0.5, 1.0004, 0.9] },
+        { scientific_name: 'Chilo suppressalis', confidence_percentage: 75.5, bbox_normalized: [0, 0, 0.2, 0.2] },
+        { scientific_name: 'Broken', confidence_percentage: 50 },
+      ],
+    }),
+  )
+  assert.equal(pests.count, 3)
+  assert.deepEqual(pests.summary.map((row) => [row.pest, row.count]), [['Anomala corpulenta', 2], ['Chilo suppressalis', 1]])
+  assert.deepEqual(pests.detections[1].box, [0.5, 0.5, 1, 0.9])
+  assert.deepEqual(pests.image, { width: 640, height: 547 })
+  assert.equal(parsePestResult(fromSpacePest({ status: 'error' })), null)
+})

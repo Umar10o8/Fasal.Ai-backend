@@ -1,6 +1,7 @@
 import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
 import { ownedFieldId } from '../lib/fieldLink.js'
+import { fromSpaceFertilizer, spaces } from '../lib/hfSpaces.js'
 
 // The 19 inputs of the fertilizer model, as fasal.ai-ml/app/schemas.py (FertilizerInput) defines them.
 const NUMBER_FIELDS = [
@@ -66,11 +67,13 @@ export async function recommendFertilizer(req, res, next) {
   const { data, error } = validateFertilizerInput(req.body)
   if (error) return res.status(400).json({ success: false, message: error })
 
+  // The hosted model API when it is configured, otherwise the ML service.
+  const spaceUrl = spaces.urlFor('fertilizer')
   let response
   try {
-    response = await fetch(`${env.fertilizerMlServiceUrl}/predict/fertilizer`, {
+    response = await fetch(spaceUrl ? `${spaceUrl}/api/v1/fertilizer/predict` : `${env.fertilizerMlServiceUrl}/predict/fertilizer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(spaceUrl ? spaces.headers() : {}) },
       body: JSON.stringify(data),
       signal: AbortSignal.timeout(ML_TIMEOUT_MS),
     })
@@ -83,9 +86,11 @@ export async function recommendFertilizer(req, res, next) {
   }
 
   try {
-    const body = await response.json().catch(() => null)
+    const raw = await response.json().catch(() => null)
+    const body = spaceUrl && response.ok ? fromSpaceFertilizer(raw) : raw
 
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) console.error(`[fertilizer] the model API refused our key (${response.status})`)
       // Input problems (422/400) are the user's to fix; anything else is ours.
       const status = response.status === 422 || response.status === 400 ? 400 : 502
       return res.status(status).json({
@@ -93,6 +98,8 @@ export async function recommendFertilizer(req, res, next) {
         message: status === 400 ? mlErrorMessage(body?.detail) : 'Fertilizer model failed to respond',
       })
     }
+
+    if (!body) return res.status(502).json({ success: false, message: 'Fertilizer model gave an answer we could not read' })
 
     // Kept for the user's history and Analytics. A failed save never costs them the answer.
     const fieldId = await ownedFieldId(req.user.id, req.body.fieldId)

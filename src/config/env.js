@@ -49,6 +49,13 @@ export const env = {
     process.env.FERTILIZER_ML_SERVICE_URL ||
     'http://127.0.0.1:8000'
   ).replace(/\/$/, ''),
+  /**
+   * Hosted model APIs (Hugging Face Spaces). With AI_API_KEY and a URL set, that model is
+   * asked there instead of at the ML service URLs above. The key never leaves this server.
+   */
+  diseaseFertApiUrl: (process.env.DISEASE_FERT_API_URL || '').replace(/\/$/, ''),
+  pestApiUrl: (process.env.PEST_API_URL || '').replace(/\/$/, ''),
+  aiApiKey: process.env.AI_API_KEY || '',
   frontendOrigins: [...new Set([
     ...frontendOrigins,
     ...defaultDevOrigins,

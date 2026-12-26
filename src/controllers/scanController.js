@@ -2,11 +2,13 @@ import multer from 'multer'
 import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
 import { ownedFieldId } from '../lib/fieldLink.js'
+import { fromSpaceDisease, fromSpacePest, spaces } from '../lib/hfSpaces.js'
 
 /*
- * Photo scans: rice leaf disease and rice pest detection. The photo goes to the
- * Python ML service (VISION_ML_SERVICE_URL) and its answer is relayed; the result,
- * not the photo, is kept for the user's history.
+ * Photo scans: rice leaf disease and rice pest detection. The photo goes to the hosted
+ * model API (lib/hfSpaces.js) when that is configured, otherwise to the Python ML service
+ * (VISION_ML_SERVICE_URL). Its answer is relayed; the result, not the photo, is kept for
+ * the user's history.
  */
 
 // Under Vercel's 4.5 MB request limit. The web app shrinks photos well below this before sending.
@@ -95,6 +97,8 @@ export function parsePestResult(body) {
 export function mlFailure(status, detail, what) {
   // The service is up but this model is not loaded on it.
   if (status === 503) return { status: 503, message: `${what} is unavailable right now. Please try again shortly.` }
+  // Our own key was refused by the hosted model API: not the user's fault, and not theirs to see.
+  if (status === 401 || status === 403) return { status: 502, message: `${what} failed to respond` }
   // The photo was the problem (not an image, too large): the user's to fix.
   if ([400, 413, 415, 422].includes(status)) {
     return { status: 400, message: typeof detail === 'string' ? detail : 'The photo could not be read. Try another one.' }
@@ -102,24 +106,31 @@ export function mlFailure(status, detail, what) {
   return { status: 502, message: `${what} failed to respond` }
 }
 
-/** Sends the photo to the ML service. Resolves to { ok, status, body } or throws when it cannot be reached. */
-async function askModel(path, file) {
+/**
+ * Sends the photo to the model. `space` ({ kind, path, map }) is used when the hosted API
+ * for that model is configured; its answer is mapped to the ML service's shape.
+ * Resolves to { ok, status, body } or throws when the model cannot be reached.
+ */
+async function askModel(path, file, space) {
+  const spaceUrl = spaces.urlFor(space.kind)
   const form = new FormData()
-  form.append('file', new Blob([file.buffer], { type: file.mimetype }), 'photo')
-  const response = await fetch(`${env.visionMlServiceUrl}${path}`, {
+  form.append('file', new Blob([file.buffer], { type: file.mimetype }), 'photo.jpg')
+  const response = await fetch(spaceUrl ? `${spaceUrl}${space.path}` : `${env.visionMlServiceUrl}${path}`, {
     method: 'POST',
+    headers: spaceUrl ? spaces.headers() : undefined,
     body: form,
     signal: AbortSignal.timeout(ML_TIMEOUT_MS),
   })
-  return { ok: response.ok, status: response.status, body: await response.json().catch(() => null) }
+  const body = await response.json().catch(() => null)
+  return { ok: response.ok, status: response.status, body: spaceUrl && response.ok ? space.map(body) : body }
 }
 
 /** One handler for both scans: ask the model, check the answer, save it, relay it. */
-function scanHandler({ tag, what, path, parse, save }) {
+function scanHandler({ tag, what, path, space, parse, save }) {
   return async function scan(req, res, next) {
     let answer
     try {
-      answer = await askModel(path, req.file)
+      answer = await askModel(path, req.file, space)
     } catch (err) {
       console.error(`[${tag}] ML service unreachable:`, err.message)
       return res.status(503).json({ success: false, message: `${what} is unavailable right now. Please try again shortly.` })
@@ -127,6 +138,7 @@ function scanHandler({ tag, what, path, parse, save }) {
 
     try {
       if (!answer.ok) {
+        if (answer.status === 401 || answer.status === 403) console.error(`[${tag}] the model API refused our key (${answer.status})`)
         const failure = mlFailure(answer.status, answer.body?.detail, what)
         return res.status(failure.status).json({ success: false, message: failure.message })
       }
@@ -152,6 +164,7 @@ export const detectDisease = scanHandler({
   tag: 'disease',
   what: 'Disease detection',
   path: '/predict/disease',
+  space: { kind: 'disease', path: '/api/v1/disease/predict', map: fromSpaceDisease },
   parse: parseDiseaseResult,
   save: async (userId, result, fieldId) => {
     const record = await prisma.diseaseScan.create({
@@ -167,6 +180,7 @@ export const detectPests = scanHandler({
   tag: 'pests',
   what: 'Pest identification',
   path: '/predict/pest',
+  space: { kind: 'pest', path: '/api/v1/pest/detect?conf=0.25&include_annotated_image=false', map: fromSpacePest },
   parse: parsePestResult,
   save: async (userId, result, fieldId) => {
     const record = await prisma.pestScan.create({

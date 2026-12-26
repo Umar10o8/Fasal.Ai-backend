@@ -55,6 +55,9 @@ npm test
 | `CRON_SECRET` | for alert emails | Long random string for the scheduled job at `/api/cron/weather-alerts`. Unset, that route answers 503. On Vercel, setting it makes Vercel Cron send it by itself |
 | `REQUIRE_EMAIL_VERIFICATION` | no | `true` makes every API route answer 403 `EMAIL_NOT_VERIFIED` until the user enters their emailed code. Turn it on only when email delivery works, and set `VITE_REQUIRE_EMAIL_VERIFICATION=true` on the frontend with it |
 | `FERTILIZER_ML_SERVICE_URL` | for fertilizer | Base URL of the Python model service |
+| `DISEASE_FERT_API_URL` | for hosted models | Base URL of the hosted disease and fertilizer API (a Hugging Face Space). Used in place of the two ML service URLs when `AI_API_KEY` is also set |
+| `PEST_API_URL` | for hosted models | Base URL of the hosted pest API. Same rule |
+| `AI_API_KEY` | for hosted models | Secret sent to the hosted APIs as `X-API-KEY`. Server only: never put it in the web or mobile app |
 | `VISION_ML_SERVICE_URL` | no | Base URL of the model service that holds the disease and pest models. Defaults to `FERTILIZER_ML_SERVICE_URL` |
 
 ## Deploying
