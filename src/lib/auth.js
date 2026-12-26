@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
+import { bearer } from "better-auth/plugins"
 import { env } from "../config/env.js"
 import { prisma } from "./prisma.js"
 import { sendPasswordResetEmail } from "./email.js"
@@ -12,8 +13,13 @@ export const auth = betterAuth({
   baseURL: env.betterAuthUrl,
   trustedOrigins: [
     ...env.frontendOrigins,
+    ...env.nativeAppOrigins,
     ...env.trustedOriginPatterns,
   ],
+  // The Android app cannot keep a cross-site cookie in its webview. Sign-in answers
+  // with a `set-auth-token` header; the app stores it and sends it back as
+  // `Authorization: Bearer <token>`, which this plugin reads as the session.
+  plugins: [bearer()],
   emailAndPassword: {
     enabled: true,
     // Verification is by emailed code (routes/otpRoutes.js) and enforced in

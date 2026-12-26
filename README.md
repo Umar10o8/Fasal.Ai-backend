@@ -67,6 +67,9 @@ generates the client; it does not migrate.
 
 All routes except the health checks and `/api/auth/*`, `/api/otp/*` need the
 Better Auth session cookie, so frontend requests must send credentials.
+The Android app (page origin `https://localhost`) cannot keep that cookie: it reads
+the `set-auth-token` header of the sign-in answer and sends it back as
+`Authorization: Bearer <token>`, which is accepted wherever the cookie is.
 Answers are `{ success, data }` or `{ success: false, message }`.
 
 | Method | Path | Description |

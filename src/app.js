@@ -36,6 +36,8 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Credentials', 'true')
     res.setHeader('Vary', 'Origin')
+    // Lets the Android app read its sign-in token (see lib/auth.js).
+    res.setHeader('Access-Control-Expose-Headers', 'set-auth-token')
   }
 
   res.setHeader(
