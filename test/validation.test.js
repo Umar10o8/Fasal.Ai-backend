@@ -248,6 +248,21 @@ test('weather alert emails: only real warnings, never the same one twice', async
   assert.match(html, /80% chance &lt;b&gt;/)
   assert.doesNotMatch(html, /<b>/)
 
+  // The warning has its value: the email is written in the user's language, right to left.
+  const rain = [{ id: 'rain', date: '2026-12-28', value: 80, severity: 'amber', title: 'Rain likely', description: 'x', dateLabel: 'Mon 28 Dec' }]
+  const urdu = weatherAlertHtml({ firstName: 'Ali', place: 'Multan', alerts: rain, settingsUrl: 'https://example.com/settings', lang: 'ur' })
+  assert.match(urdu, /dir="rtl"/)
+  assert.match(urdu, /بارش کا امکان 80 فیصد/)
+  assert.doesNotMatch(urdu, /Rain likely|Weather warning/)
+  const sindhi = weatherAlertHtml({ place: 'Sukkur', alerts: rain, settingsUrl: 'https://example.com/settings', lang: 'sd' })
+  assert.match(sindhi, /Sukkur لاءِ موسم جي خبرداري/)
+  assert.match(sindhi, /برسات جو امڪان 80 سيڪڙو/)
+  const english = weatherAlertHtml({ place: 'Multan', alerts: rain, settingsUrl: 'https://example.com/settings', lang: 'xx' })
+  assert.match(english, /dir="ltr"/)
+  assert.match(english, /80% chance of rain on Mon 28 Dec/)
+
+  assert.deepEqual(validateProfile({ language: 'sd' }).profile, { language: 'sd' })
+  assert.match(validateProfile({ language: 'fr' }).error, /language/)
   assert.deepEqual(validateProfile({ emailAlerts: true }).profile, { emailAlerts: true })
   assert.match(validateProfile({ emailAlerts: 'yes' }).error, /emailAlerts/)
 })
@@ -332,4 +347,29 @@ test('hosted model APIs: their answers become the shape the app already uses', a
   assert.deepEqual(pests.detections[1].box, [0.5, 0.5, 1, 0.9])
   assert.deepEqual(pests.image, { width: 640, height: 547 })
   assert.equal(parsePestResult(fromSpacePest({ status: 'error' })), null)
+})
+
+test('leaf check: flat or colourless pictures are flagged, leaf-coloured ones pass', async () => {
+  const { measureLeaf, looksLikeLeaf } = await import('../src/lib/leafCheck.js')
+  const limits = { minPlantFraction: 0.2, minTexture: 3 }
+  const picture = (pixel) => Buffer.from(Array.from({ length: 64 * 64 }, (_, i) => pixel(i)).flat())
+
+  // One flat green: all plant colour, no texture at all.
+  const flat = measureLeaf(picture(() => [40, 125, 50]))
+  assert.equal(flat.plantFraction, 1)
+  assert.ok(flat.texture < 0.01)
+  assert.equal(looksLikeLeaf(flat, limits), false)
+
+  // Black text on white paper: texture, but no plant colour.
+  const page = measureLeaf(picture((i) => (i % 5 === 0 ? [20, 20, 20] : [250, 250, 250])))
+  assert.equal(page.plantFraction, 0)
+  assert.equal(looksLikeLeaf(page, limits), false)
+
+  // Greens of different brightness with brown spots.
+  const leaf = measureLeaf(picture((i) => (i % 7 === 0 ? [120, 80, 30] : [30 + (i % 90), 110 + (i % 100), 40])))
+  assert.ok(leaf.plantFraction > 0.9)
+  assert.ok(leaf.texture > 3)
+  assert.equal(looksLikeLeaf(leaf, limits), true)
+
+  assert.deepEqual(measureLeaf(Buffer.alloc(0)), { plantFraction: 0, texture: 0 })
 })

@@ -49,6 +49,7 @@ export async function runWeatherAlertEmails({ now = new Date() } = {}) {
       district: true,
       lastAlertEmailAt: true,
       lastAlertKey: true,
+      language: true,
       user: { select: { email: true, firstName: true } },
     },
     orderBy: { lastAlertEmailAt: { sort: 'asc', nulls: 'first' } },
@@ -84,6 +85,7 @@ export async function runWeatherAlertEmails({ now = new Date() } = {}) {
       firstName: profile.user.firstName,
       place: weather.location.name,
       alerts,
+      lang: profile.language,
     })
     if (!sent) {
       counts.failed += 1

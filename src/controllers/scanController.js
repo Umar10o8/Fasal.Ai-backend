@@ -3,6 +3,7 @@ import { env } from '../config/env.js'
 import { prisma } from '../lib/prisma.js'
 import { ownedFieldId } from '../lib/fieldLink.js'
 import { fromSpaceDisease, fromSpacePest, spaces } from '../lib/hfSpaces.js'
+import { likelyLeaf } from '../lib/leafCheck.js'
 
 /*
  * Photo scans: rice leaf disease and rice pest detection. The photo goes to the hosted
@@ -126,7 +127,7 @@ async function askModel(path, file, space) {
 }
 
 /** One handler for both scans: ask the model, check the answer, save it, relay it. */
-function scanHandler({ tag, what, path, space, parse, save }) {
+function scanHandler({ tag, what, path, space, parse, after, save }) {
   return async function scan(req, res, next) {
     let answer
     try {
@@ -144,6 +145,7 @@ function scanHandler({ tag, what, path, space, parse, save }) {
       }
       const result = parse(answer.body)
       if (!result) return res.status(502).json({ success: false, message: `${what} gave an answer we could not read` })
+      if (after) Object.assign(result, await after(req.file, answer.body))
 
       // A failed save never costs the user the answer.
       // Multipart text field `fieldId`: the saved field this photo is from, optional.
@@ -159,13 +161,15 @@ function scanHandler({ tag, what, path, space, parse, save }) {
   }
 }
 
-/** POST /api/disease/detect (multipart, field `image`) → { predicted_disease, confidence, top3, historyId }. */
+/** POST /api/disease/detect (multipart, field `image`) → { predicted_disease, confidence, top3, likely_leaf, historyId }. */
 export const detectDisease = scanHandler({
   tag: 'disease',
   what: 'Disease detection',
   path: '/predict/disease',
   space: { kind: 'disease', path: '/api/v1/disease/predict', map: fromSpaceDisease },
   parse: parseDiseaseResult,
+  // The hosted model has no "not a leaf" check of its own, so the photo is measured here.
+  after: async (file, body) => (body.leaf_check ? {} : { likely_leaf: await likelyLeaf(file.buffer) }),
   save: async (userId, result, fieldId) => {
     const record = await prisma.diseaseScan.create({
       data: { userId, fieldId, predicted: result.predicted_disease, confidence: result.confidence, top3: result.top3 },

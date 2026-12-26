@@ -58,6 +58,7 @@ npm test
 | `DISEASE_FERT_API_URL` | for hosted models | Base URL of the hosted disease and fertilizer API (a Hugging Face Space). Used in place of the two ML service URLs when `AI_API_KEY` is also set |
 | `PEST_API_URL` | for hosted models | Base URL of the hosted pest API. Same rule |
 | `AI_API_KEY` | for hosted models | Secret sent to the hosted APIs as `X-API-KEY`. Server only: never put it in the web or mobile app |
+| `LEAF_MIN_PLANT_FRACTION`, `LEAF_MIN_TEXTURE` | no | Limits of the "may not be a rice leaf" check on disease photos (defaults 0.2 and 3). The check is two picture measurements, not a model: it flags documents, screenshots and blank frames, not other plants. The disease answer carries `likely_leaf`; a flagged photo still gets its result |
 | `VISION_ML_SERVICE_URL` | no | Base URL of the model service that holds the disease and pest models. Defaults to `FERTILIZER_ML_SERVICE_URL` |
 
 ## Deploying
@@ -79,7 +80,7 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | POST | `/api/otp/send` | Email a 6-digit verification code to an unverified account. One per 60 seconds; valid 10 minutes |
 | POST | `/api/otp/verify` | Check the code and mark the email verified. Five wrong codes void it |
 | GET | `/api/profile` | Name, contact details and farm defaults |
-| PATCH | `/api/profile` | Update any of `firstName`, `lastName`, `phone`, `district`, `farmLocation`, `areaUnit`, `weatherAlerts`, `emailAlerts` |
+| PATCH | `/api/profile` | Update any of `firstName`, `lastName`, `phone`, `district`, `farmLocation`, `areaUnit`, `weatherAlerts`, `emailAlerts`, `language` (`en`, `ur` or `sd`; the app sends it when the language is changed) |
 | GET | `/api/fields` | The user's fields, newest first |
 | POST | `/api/fields` | Create a field |
 | PATCH | `/api/fields/:id` | Update a field |
@@ -91,7 +92,7 @@ Answers are `{ success, data }` or `{ success: false, message }`.
 | POST | `/api/pests/detect` | Photo (same form) to the pest model: every insect found with its box, and a count per pest; saved to history |
 | GET | `/api/pests/history?limit=8` | Saved pest scans, newest first |
 | GET | `/api/weather?city=Lahore` | Current weather, 7-day forecast, spray advice and alerts (Open-Meteo) |
-| GET, POST | `/api/cron/weather-alerts` | Scheduled job, not for the frontend. Needs `Authorization: Bearer <CRON_SECRET>`. Emails new heat, frost, rain and wind warnings for the saved district to users with `emailAlerts` on and a verified address; the same warning is not sent twice and nobody gets more than one email in 20 hours. `vercel.json` runs it daily at 01:00 UTC (06:00 in Pakistan) |
+| GET, POST | `/api/cron/weather-alerts` | Scheduled job, not for the frontend. Needs `Authorization: Bearer <CRON_SECRET>`. Emails new heat, frost, rain and wind warnings for the saved district to users with `emailAlerts` on and a verified address, written in the user's `language`; the same warning is not sent twice and nobody gets more than one email in 20 hours. `vercel.json` runs it daily at 01:00 UTC (06:00 in Pakistan) |
 | GET | `/api/advice` | Corrections to the built-in disease and pest advice, for the app to show in place of its own text |
 | GET | `/api/admin/summary` | Admins only. Usage counts across all users (no names or addresses) |
 | PUT | `/api/admin/advice` | Admins only. Save one correction: `{ kind: disease or pest, key, lang: en, ur or sd, field, text }`. Empty `text` removes it |

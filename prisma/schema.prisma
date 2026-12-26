@@ -44,6 +44,8 @@ model UserProfile {
   /// When the last warning email went out, and which warnings it held (see lib/weatherAlertEmails.js).
   lastAlertEmailAt DateTime?
   lastAlertKey  String?
+  /// The language the user last used the app in ("en", "ur", "sd"); emails are written in it.
+  language      String   @default("en")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

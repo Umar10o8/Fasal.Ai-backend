@@ -56,6 +56,14 @@ export const env = {
   diseaseFertApiUrl: (process.env.DISEASE_FERT_API_URL || '').replace(/\/$/, ''),
   pestApiUrl: (process.env.PEST_API_URL || '').replace(/\/$/, ''),
   aiApiKey: process.env.AI_API_KEY || '',
+  /**
+   * Limits of the "may not be a rice leaf" check on disease photos (lib/leafCheck.js).
+   * Raise them to warn more often, lower them to warn less.
+   */
+  leafCheck: {
+    minPlantFraction: Number(process.env.LEAF_MIN_PLANT_FRACTION) || 0.2,
+    minTexture: Number(process.env.LEAF_MIN_TEXTURE) || 3,
+  },
   frontendOrigins: [...new Set([
     ...frontendOrigins,
     ...defaultDevOrigins,

@@ -7,7 +7,8 @@ const router = Router()
 
 const MAX_LENGTH = { firstName: 50, lastName: 50, phone: 20, district: 80, farmLocation: 150 }
 const PROFILE_TEXT = ['phone', 'district', 'farmLocation']
-const DEFAULTS = { phone: null, district: null, farmLocation: null, areaUnit: 'acre', weatherAlerts: true, emailAlerts: false }
+const DEFAULTS = { phone: null, district: null, farmLocation: null, areaUnit: 'acre', weatherAlerts: true, emailAlerts: false, language: 'en' }
+const LANGUAGES = ['en', 'ur', 'sd']
 
 /**
  * Checks a PATCH /api/profile body. Returns { user, profile } holding only the
@@ -61,6 +62,12 @@ export function validateProfile(body) {
     profile.emailAlerts = body.emailAlerts
   }
 
+  // The language the app is used in; emails are written in it.
+  if (Object.hasOwn(body, 'language')) {
+    if (!LANGUAGES.includes(body.language)) return { error: `language must be one of: ${LANGUAGES.join(', ')}` }
+    profile.language = body.language
+  }
+
   if (Object.keys(user).length === 0 && Object.keys(profile).length === 0) {
     return { error: 'Provide at least one field to update' }
   }
@@ -83,6 +90,7 @@ function toProfile(user, profile) {
     areaUnit: profile?.areaUnit ?? DEFAULTS.areaUnit,
     weatherAlerts: profile?.weatherAlerts ?? DEFAULTS.weatherAlerts,
     emailAlerts: profile?.emailAlerts ?? DEFAULTS.emailAlerts,
+    language: profile?.language ?? DEFAULTS.language,
   }
 }
 

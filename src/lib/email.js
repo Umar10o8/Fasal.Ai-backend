@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import { env } from '../config/env.js'
+import { emailText, translateAlert } from './alertEmailText.js'
 
 let resend = null
 
@@ -158,14 +159,21 @@ export const sendPasswordResetEmail = async (email, url) => {
 
 const ALERT_COLOURS = { red: '#b91c1c', amber: '#b45309' }
 
-/** The warning email as HTML. Exported for tests; all forecast text is escaped. */
-export function weatherAlertHtml({ firstName, place, alerts, settingsUrl }) {
+/**
+ * The warning email as HTML, in the user's language ("en", "ur", "sd"; right to left
+ * for the last two). Exported for tests; all forecast text is escaped.
+ */
+export function weatherAlertHtml({ firstName, place, alerts, settingsUrl, lang = 'en' }) {
+  const text = emailText(lang)
+  const rtl = text.dir === 'rtl'
+  const side = rtl ? 'right' : 'left'
   const rows = alerts
+    .map((alert) => translateAlert(alert, lang))
     .map(
       (alert) => `
             <tr>
-              <td style="padding:14px 16px;border-left:4px solid ${ALERT_COLOURS[alert.severity] || ALERT_COLOURS.amber};background-color:#f9fafb;">
-                <div style="font-size:15px;font-weight:700;color:#111827;">${escapeHtml(alert.title)}${alert.dateLabel ? ` · ${escapeHtml(alert.dateLabel)}` : ''}</div>
+              <td style="padding:14px 16px;border-${side}:4px solid ${ALERT_COLOURS[alert.severity] || ALERT_COLOURS.amber};background-color:#f9fafb;text-align:${side};">
+                <div style="font-size:15px;font-weight:700;color:#111827;">${escapeHtml(alert.title)}${alert.day ? ` · ${escapeHtml(alert.day)}` : ''}</div>
                 <div style="margin-top:4px;font-size:14px;line-height:1.6;color:#4b5563;">${escapeHtml(alert.description)}</div>
               </td>
             </tr>
@@ -173,27 +181,27 @@ export function weatherAlertHtml({ firstName, place, alerts, settingsUrl }) {
     )
     .join('')
   return `
-        <div style="margin:0;padding:32px 0;background-color:#f4f6f4;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-          <table role="presentation" width="600" cellpadding="0" cellspacing="0" align="center" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;">
+        <div dir="${text.dir}" lang="${escapeHtml(lang)}" style="margin:0;padding:32px 0;background-color:#f4f6f4;font-family:${rtl ? "'Noto Nastaliq Urdu','Noto Naskh Arabic',Tahoma," : ''}'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+          <table role="presentation" dir="${text.dir}" width="600" cellpadding="0" cellspacing="0" align="center" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:16px;overflow:hidden;">
             <tr>
-              <td style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);padding:28px 32px;font-size:24px;font-weight:700;color:#ffffff;">
+              <td style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%);padding:28px 32px;font-size:24px;font-weight:700;color:#ffffff;text-align:${side};">
                 FasalAI
               </td>
             </tr>
             <tr>
-              <td style="padding:32px;">
-                <h1 style="margin:0 0 8px;font-size:20px;font-weight:700;color:#111827;">Weather warning for ${escapeHtml(place)}</h1>
-                <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#4b5563;">
-                  ${firstName ? `Hello ${escapeHtml(firstName)}, the` : 'The'} 7-day forecast shows the following for your district.
+              <td style="padding:32px;text-align:${side};">
+                <h1 style="margin:0 0 8px;font-size:20px;font-weight:700;color:#111827;">${escapeHtml(text.fill(text.heading, { place }))}</h1>
+                <p style="margin:0 0 20px;font-size:15px;line-height:${rtl ? 2 : 1.6};color:#4b5563;">
+                  ${escapeHtml(firstName ? text.fill(text.introNamed, { name: firstName }) : text.intro)}
                 </p>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}
                 </table>
                 <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#6b7280;">
-                  Forecast from Open-Meteo. A forecast can be wrong, so check conditions in your own field before acting.
+                  ${escapeHtml(text.source)}
                 </p>
                 <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#9ca3af;">
-                  You get this email because weather warning emails are turned on in your FasalAI settings.
-                  <a href="${escapeHtml(settingsUrl)}" style="color:#15803d;">Turn them off</a>.
+                  ${escapeHtml(text.why)}
+                  <a href="${escapeHtml(settingsUrl)}" style="color:#15803d;">${escapeHtml(text.turnOff)}</a>
                 </p>
               </td>
             </tr>
@@ -206,13 +214,15 @@ export function weatherAlertHtml({ firstName, place, alerts, settingsUrl }) {
  * Emails the weather warnings for a user's district. Resolves to true when the mail
  * service accepted it. Never throws: one failed address must not stop the run.
  */
-export const sendWeatherAlertEmail = async (email, { firstName, place, alerts }) => {
+export const sendWeatherAlertEmail = async (email, { firstName, place, alerts, lang = 'en' }) => {
+  const text = emailText(lang)
+  const titles = alerts.map((alert) => translateAlert(alert, lang).title).join(', ')
   try {
     const { error } = await getResend().emails.send({
       from: FROM_ADDRESS,
       to: email,
-      subject: `Weather warning for ${place}: ${alerts.map((alert) => alert.title).join(', ')}`,
-      html: weatherAlertHtml({ firstName, place, alerts, settingsUrl: `${env.frontendUrl}/settings` }),
+      subject: text.fill(text.subject, { place, titles }),
+      html: weatherAlertHtml({ firstName, place, alerts, lang, settingsUrl: `${env.frontendUrl}/settings` }),
     })
     if (error) throw error
     return true
