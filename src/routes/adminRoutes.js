@@ -2,6 +2,8 @@ import { Router } from 'express'
 import { prisma } from '../lib/prisma.js'
 import { requireSession } from '../middleware/requireSession.js'
 import { requireAdmin } from '../middleware/requireAdmin.js'
+import { validateMarketRate } from '../lib/profit.js'
+import { listMarketRates } from './profitRoutes.js'
 
 const ADVICE_FIELDS = { disease: ['signs', 'action', 'prevention'], pest: ['signs', 'chemical', 'ipm'] }
 const LANGS = ['en', 'ur', 'sd']
@@ -108,6 +110,26 @@ adminRoutes.put('/advice', async (req, res, next) => {
       await prisma.adviceOverride.deleteMany({ where })
     }
     res.json({ success: true, data: { overrides: await listAdvice() } })
+  } catch (err) {
+    next(err)
+  }
+})
+
+// PUT /api/admin/market-rates → sets (or, with an empty price, removes) a crop's reference rate.
+adminRoutes.put('/market-rates', async (req, res, next) => {
+  try {
+    const { value, error } = validateMarketRate(req.body)
+    if (error) return res.status(400).json({ success: false, message: error })
+    if (value.pricePerMaund === null) {
+      await prisma.marketRate.deleteMany({ where: { crop: value.crop } })
+    } else {
+      await prisma.marketRate.upsert({
+        where: { crop: value.crop },
+        create: { crop: value.crop, pricePerMaund: value.pricePerMaund, updatedById: req.user.id },
+        update: { pricePerMaund: value.pricePerMaund, updatedById: req.user.id },
+      })
+    }
+    res.json({ success: true, data: { rates: await listMarketRates() } })
   } catch (err) {
     next(err)
   }

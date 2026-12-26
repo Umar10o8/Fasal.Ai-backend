@@ -52,6 +52,10 @@ npm test
 | `RESEND_API_KEY` | for email | Without it no email is sent; outside production the code or link is returned or logged instead |
 | `RESEND_FROM_EMAIL` | for email | Must be on a domain verified in Resend. `onboarding@resend.dev` only delivers to the Resend account owner |
 | `ADMIN_EMAILS` | for the admin page | Comma-separated addresses allowed into `/api/admin/*`. The address must also be verified |
+| GET | `/api/profit/rates` | Reference market rates (rupees per maund) kept by an admin |
+| POST | `/api/profit` | Harvest profit: body `{ crop, yieldAmount, yieldUnit, areaAcres?, costs{}, transport{ mode: none/fuel/fare, ... }, marketRate, farmGateRate?, marginPercent?, fieldId? }`. Answers the costs, break-even and suggested price per maund, profit at the market and at the farm gate, and saves it. The sums are in `src/lib/profit.js` |
+| GET | `/api/profit/history` | The user's last 20 estimates |
+| PUT | `/api/admin/market-rates` | Admin only: `{ crop, pricePerMaund }` sets a reference rate; an empty price removes it |
 | `CRON_SECRET` | for alert emails | Long random string for the scheduled job at `/api/cron/weather-alerts`. Unset, that route answers 503. On Vercel, setting it makes Vercel Cron send it by itself |
 | `REQUIRE_EMAIL_VERIFICATION` | no | `true` makes every API route answer 403 `EMAIL_NOT_VERIFIED` until the user enters their emailed code. Turn it on only when email delivery works, and set `VITE_REQUIRE_EMAIL_VERIFICATION=true` on the frontend with it |
 | `FERTILIZER_ML_SERVICE_URL` | for fertilizer | Base URL of the Python model service |

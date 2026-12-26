@@ -373,3 +373,58 @@ test('leaf check: flat or colourless pictures are flagged, leaf-coloured ones pa
 
   assert.deepEqual(measureLeaf(Buffer.alloc(0)), { plantFraction: 0, texture: 0 })
 })
+
+test('harvest profit: costs, break-even price, and market against farm gate', async () => {
+  const { validateProfitInput, calculateProfit, transportCost, validateMarketRate } = await import('../src/lib/profit.js')
+
+  const body = {
+    crop: 'Wheat', yieldAmount: 100, yieldUnit: 'maund', areaAcres: 2,
+    costs: { seed: 10000, fertilizer: 30000, spray: 5000, irrigation: 8000, labour: 20000, landRent: 40000 },
+    transport: { mode: 'fuel', distanceKm: 50, mileageKmPerLitre: 10, fuelPricePerLitre: 300, trips: 2 },
+    marketRate: 3900, farmGateRate: 3800,
+  }
+  const { value: input, error } = validateProfitInput(body)
+  assert.equal(error, undefined)
+  assert.equal(input.costs.other, 0)
+  assert.equal(input.marginPercent, 20)
+
+  // 50 km each way, twice: 200 km at 10 km a litre is 20 litres, 6,000 rupees.
+  assert.equal(transportCost(input.transport), 6000)
+  const result = calculateProfit(input)
+  assert.equal(result.fuelLitres, 20)
+  assert.equal(result.productionCost, 113000)
+  assert.equal(result.totalCost, 119000)
+  assert.equal(result.breakEvenPrice, 1190)
+  assert.equal(result.suggestedPrice, 1428)
+  assert.equal(result.marketRevenue, 390000)
+  assert.equal(result.marketProfit, 271000)
+  assert.equal(result.profitPerAcre, 135500)
+  // At the farm gate there is no transport: 380,000 - 113,000.
+  assert.deepEqual(result.farmGate, { revenue: 380000, profit: 267000 })
+  assert.equal(result.best, 'market')
+  // Transport costs 60 a maund, so 3,840 at the gate equals 3,900 at the market.
+  assert.equal(result.farmGateMatchPrice, 3840)
+  assert.equal(calculateProfit({ ...input, farmGateRate: 3850 }).best, 'farmGate')
+
+  // Kilograms become maunds of 40 kg; a fare is paid per trip; a loss is a negative profit.
+  const fare = validateProfitInput({ crop: 'Rice', yieldAmount: 2000, yieldUnit: 'kg', costs: { seed: 100000 }, transport: { mode: 'fare', farePerTrip: 5000, trips: 3 }, marketRate: 2000 }).value
+  const loss = calculateProfit(fare)
+  assert.equal(loss.yieldMaunds, 50)
+  assert.equal(loss.transportCost, 15000)
+  assert.equal(loss.marketProfit, -15000)
+  assert.equal(loss.profitPerAcre, null)
+  assert.equal(loss.farmGate, null)
+
+  assert.match(validateProfitInput({ ...body, crop: 'Mango' }).error, /crop/)
+  assert.match(validateProfitInput({ ...body, yieldAmount: 0 }).error, /yieldAmount/)
+  assert.match(validateProfitInput({ ...body, costs: { seed: -1 } }).error, /costs.seed/)
+  assert.match(validateProfitInput({ ...body, transport: { mode: 'fuel', distanceKm: 50 } }).error, /mileage/)
+  assert.match(validateProfitInput({ ...body, transport: { mode: 'fare', farePerTrip: 100, trips: 1.5 } }).error, /trips/)
+  assert.match(validateProfitInput({ ...body, marketRate: '' }).error, /marketRate/)
+  assert.equal(validateProfitInput({ ...body, transport: undefined }).value.transport.mode, 'none')
+
+  assert.deepEqual(validateMarketRate({ crop: 'Wheat', pricePerMaund: '3900' }).value, { crop: 'Wheat', pricePerMaund: 3900 })
+  assert.deepEqual(validateMarketRate({ crop: 'Wheat', pricePerMaund: '' }).value, { crop: 'Wheat', pricePerMaund: null })
+  assert.match(validateMarketRate({ crop: 'Wheat', pricePerMaund: -5 }).error, /pricePerMaund/)
+  assert.match(validateMarketRate({ crop: 'Grass', pricePerMaund: 5 }).error, /crop/)
+})

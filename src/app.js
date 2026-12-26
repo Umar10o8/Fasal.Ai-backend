@@ -13,6 +13,7 @@ import analyticsRoutes from './routes/analyticsRoutes.js'
 import profileRoutes from './routes/profileRoutes.js'
 import cronRoutes from './routes/cronRoutes.js'
 import adminRoutes, { adviceRoutes } from './routes/adminRoutes.js'
+import profitRoutes from './routes/profitRoutes.js'
 import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 const app = express()
@@ -74,6 +75,7 @@ app.use('/api/analytics', analyticsRoutes)
 app.use('/api/profile', profileRoutes)
 app.use('/api/cron', cronRoutes)
 app.use('/api/advice', adviceRoutes)
+app.use('/api/profit', profitRoutes)
 app.use('/api/admin', adminRoutes)
 
 app.use(notFound)

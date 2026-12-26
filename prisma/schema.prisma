@@ -26,6 +26,8 @@ model User {
   diseaseScans              DiseaseScan[]
   pestScans                 PestScan[]
   adviceOverrides           AdviceOverride[]
+  profitEstimates           ProfitEstimate[]
+  marketRates               MarketRate[]
 }
 
 /// Settings page: contact details and farm defaults that Better Auth's User does not hold.
@@ -68,6 +70,7 @@ model FieldRecord {
   fertilizerRecommendations FertilizerRecommendation[]
   diseaseScans              DiseaseScan[]
   pestScans                 PestScan[]
+  profitEstimates           ProfitEstimate[]
 
   @@index([userId, createdAt])
 }
@@ -206,4 +209,38 @@ model AdviceOverride {
   updatedAt   DateTime @updatedAt
 
   @@unique([kind, key, lang, field])
+}
+
+/// One harvest profit estimate (see lib/profit.js). Money in rupees, weight in maunds.
+model ProfitEstimate {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The saved field this was worked out for, if the user picked one.
+  fieldId     String?
+  field       FieldRecord? @relation(fields: [fieldId], references: [id], onDelete: SetNull)
+  crop        String
+  yieldMaunds Float
+  totalCost   Float
+  marketRate  Float
+  /// Profit of the better way to sell (market or farm gate).
+  profit      Float
+  /// The checked inputs and the full result, as returned to the app.
+  input       Json
+  result      Json
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([fieldId])
+}
+
+/// A reference market rate for a crop (rupees per maund), kept by an admin.
+model MarketRate {
+  id            String   @id @default(cuid())
+  crop          String   @unique
+  pricePerMaund Float
+  updatedById   String?
+  updatedBy     User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
