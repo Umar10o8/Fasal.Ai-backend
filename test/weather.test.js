@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeCode, sprayAdvice, weatherAlerts } from '../src/controllers/weatherController.js'
+import { describeCode, isInArea, parseCityQuery, pickPlace, sprayAdvice, toSuggestion, toSuggestions, weatherAlerts } from '../src/controllers/weatherController.js'
 
 const calm = { humidity: 50, windKph: 8 }
 const day = (over = {}) => ({ date: '2026-06-01', high: 32, low: 20, rainChance: 10, windMaxKph: 12, ...over })
@@ -48,4 +48,71 @@ test('frost, rain and humidity alerts', () => {
   const alerts = weatherAlerts({ humidity: 85, windKph: 5 }, [day({ low: 1, rainChance: 75 })])
   assert.deepEqual(alerts.map((a) => a.id), ['frost', 'rain', 'humidity'])
   assert.equal(alerts[0].dateLabel, 'Mon 1 Jun')
+})
+
+// Geocoder results as Open-Meteo returns them for "Gulshan e iqbal" (trimmed to the fields used).
+const GULSHAN = [
+  { name: 'Gulshan-e-Iqbal', feature_code: 'PPL', admin1: 'Khyber Pakhtunkhwa', admin2: 'Abbottabad District', country: 'Pakistan', latitude: 34.1, longitude: 73.2 },
+  { name: 'Gulshan-e-Iqbal', feature_code: 'PPLX', admin1: 'Sindh', admin2: 'Karachi East District', country: 'Pakistan', latitude: 24.9, longitude: 67.1 },
+  { name: 'Gulshan-e-Iqbāl Park', feature_code: 'PRK', admin1: 'Punjab', admin2: 'Lahore District', country: 'Pakistan', latitude: 31.5, longitude: 74.3 },
+  { name: 'Gulshan-e-Iqbal Town', feature_code: 'PPLX', admin1: 'Punjab', admin2: 'Gujranwala District', country: 'Pakistan', latitude: 32.1, longitude: 74.2 },
+]
+
+test('a city query splits into the name and the words that narrow it down', () => {
+  assert.deepEqual(parseCityQuery('Lahore'), { name: 'Lahore', qualifiers: [] })
+  assert.deepEqual(parseCityQuery(' Gulshan e iqbal ,  Karachi East, Sindh '), { name: 'Gulshan e iqbal', qualifiers: ['Karachi East', 'Sindh'] })
+  assert.deepEqual(parseCityQuery('Multan,'), { name: 'Multan', qualifiers: [] })
+})
+
+test('suggestions are populated places only, labelled with district and province', () => {
+  const suggestions = toSuggestions(GULSHAN)
+  assert.deepEqual(suggestions.map((s) => s.label), [
+    'Gulshan-e-Iqbal, Abbottabad, Khyber Pakhtunkhwa',
+    'Gulshan-e-Iqbal, Karachi East, Sindh',
+    'Gulshan-e-Iqbal Town, Gujranwala, Punjab',
+  ])
+  assert.deepEqual(suggestions[1], {
+    name: 'Gulshan-e-Iqbal', district: 'Karachi East', region: 'Sindh',
+    label: 'Gulshan-e-Iqbal, Karachi East, Sindh', latitude: 24.9, longitude: 67.1,
+  })
+})
+
+test('suggestions drop a district named after its town, repeat no label and stop at the limit', () => {
+  const multan = { name: 'Multan', feature_code: 'PPLA2', admin1: 'Punjab', admin2: 'Multan District' }
+  assert.deepEqual(toSuggestions([multan, multan]).map((s) => s.label), ['Multan, Punjab'])
+  assert.equal(toSuggestions(GULSHAN, 2).length, 2)
+  assert.deepEqual(toSuggestions(undefined), [])
+})
+
+test('a plain city name means the first populated place', () => {
+  assert.equal(pickPlace(GULSHAN).admin1, 'Khyber Pakhtunkhwa')
+  assert.equal(pickPlace([GULSHAN[2], GULSHAN[1]]).admin1, 'Sindh')
+  assert.equal(pickPlace([]), undefined)
+})
+
+test('words after the comma choose the place in that district or province', () => {
+  assert.equal(pickPlace(GULSHAN, ['Karachi'], 'Gulshan e iqbal').admin1, 'Sindh')
+  assert.equal(pickPlace(GULSHAN, ['karachi east', 'SINDH'], 'Gulshan-e-Iqbal').admin2, 'Karachi East District')
+  assert.equal(pickPlace(GULSHAN, ['Pakistan'], 'Gulshan-e-Iqbal').admin1, 'Khyber Pakhtunkhwa')
+})
+
+test('a place outside the named area is not offered instead', () => {
+  assert.equal(pickPlace(GULSHAN, ['Quetta'], 'Gulshan-e-Iqbal'), undefined)
+  assert.equal(pickPlace(GULSHAN, ['Karachi', 'Punjab'], 'Gulshan-e-Iqbal'), undefined)
+})
+
+test('a chosen label finds the place with exactly that name', () => {
+  const town = { ...GULSHAN[3], admin2: 'Karachi East District', admin1: 'Sindh' }
+  assert.equal(pickPlace([town, GULSHAN[1]], ['Karachi East', 'Sindh'], 'Gulshan-e-Iqbal').name, 'Gulshan-e-Iqbal')
+  for (const suggestion of toSuggestions(GULSHAN)) {
+    const { name, qualifiers } = parseCityQuery(suggestion.label)
+    assert.equal(toSuggestion(pickPlace(GULSHAN, qualifiers, name)).label, suggestion.label)
+  }
+})
+
+test('part of a district or province name is enough to narrow the places', () => {
+  assert.equal(isInArea(GULSHAN[1], ['kar']), true)
+  assert.equal(isInArea(GULSHAN[1], ['kar', 'sin']), true)
+  assert.equal(isInArea(GULSHAN[0], ['kar']), false)
+  assert.equal(isInArea(GULSHAN[0], []), true)
 })

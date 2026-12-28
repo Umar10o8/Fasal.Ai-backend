@@ -4,6 +4,10 @@ const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'
 const WEATHER_TIMEOUT_MS = 10_000
 const CACHE_MS = 10 * 60 * 1000
 const CACHE_MAX_CITIES = 200
+// How many geocoder results to read for one name, and how many suggestions to offer from them.
+const GEOCODE_COUNT = 20
+const SUGGESTION_LIMIT = 6
+const MIN_SEARCH_CHARS = 2
 
 // Spray and alert thresholds.
 const SPRAY_MAX_HUMIDITY = 80
@@ -15,6 +19,7 @@ const RAIN_LIKELY = 70
 const STRONG_WIND_KPH = 40
 
 const cache = new Map()
+const placeCache = new Map()
 
 class WeatherError extends Error {
   constructor(status, message) {
@@ -52,10 +57,90 @@ async function getJson(url) {
   return response.json()
 }
 
-async function findPlace(city) {
-  const params = new URLSearchParams({ name: city, count: '1', language: 'en', format: 'json', countryCode: 'PK' })
+/** Lower case, without accents, with hyphens and repeated spaces as one space, so "Gulshan e iqbal" matches "Gulshan-e-Iqbāl". */
+function plain(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[-\s]+/g, ' ')
+    .trim()
+}
+
+/** "Gulshan e iqbal, Karachi" → the place name and the words after it that narrow it down. */
+export function parseCityQuery(city) {
+  const [name = '', ...rest] = String(city || '').split(',').map((part) => part.trim())
+  return { name, qualifiers: rest.filter(Boolean) }
+}
+
+/** Towns, villages and city areas only: a name search also returns parks, peaks and streams. */
+const isPopulatedPlace = (place) => typeof place.feature_code === 'string' && place.feature_code.startsWith('PPL')
+
+const shortDistrict = (admin2) => String(admin2 || '').replace(/\s+District$/i, '')
+
+/** One geocoder result as the frontend shows it. `label` is also what GET /api/weather?city= accepts back. */
+export function toSuggestion(place) {
+  const district = shortDistrict(place.admin2)
+  const region = place.admin1 || ''
+  // A district named after its own town ("Multan, Multan") adds nothing.
+  const parts = [place.name, plain(district) === plain(place.name) ? '' : district, region].filter(Boolean)
+  return {
+    name: place.name,
+    district,
+    region,
+    label: parts.join(', '),
+    latitude: place.latitude,
+    longitude: place.longitude,
+  }
+}
+
+/** Geocoder results → at most `limit` suggestions, populated places only, one per label. */
+export function toSuggestions(results, limit = SUGGESTION_LIMIT) {
+  const seen = new Set()
+  const suggestions = []
+  for (const place of results || []) {
+    if (!isPopulatedPlace(place)) continue
+    const suggestion = toSuggestion(place)
+    if (seen.has(suggestion.label)) continue
+    seen.add(suggestion.label)
+    suggestions.push(suggestion)
+    if (suggestions.length === limit) break
+  }
+  return suggestions
+}
+
+/** True when every qualifier appears in the place's district, province or country ("kar" matches "Karachi East District"). */
+export function isInArea(place, qualifiers) {
+  const areas = [place.admin1, place.admin2, place.admin3, place.admin4, place.country].map(plain)
+  return qualifiers.map(plain).every((word) => areas.some((area) => area.includes(word)))
+}
+
+/**
+ * The result a city query means. Without qualifiers that is the first populated place
+ * (the geocoder lists the best match first). With them, the first place whose district,
+ * province or country contains every qualifier, preferring an exact name; undefined when
+ * none does, so a search for "Gulshan-e-Iqbal, Karachi" never answers with the
+ * Gulshan-e-Iqbal in another province.
+ */
+export function pickPlace(results, qualifiers = [], name = '') {
+  const places = (results || []).filter(isPopulatedPlace)
+  const candidates = places.length > 0 ? places : results || []
+  if (qualifiers.length === 0) return candidates[0]
+  const inArea = candidates.filter((place) => isInArea(place, qualifiers))
+  // A chosen suggestion comes back as its label; the place with exactly that name wins over a longer one.
+  return inArea.find((place) => plain(place.name) === plain(name)) || inArea[0]
+}
+
+async function searchGeocoder(name, count) {
+  const params = new URLSearchParams({ name, count: String(count), language: 'en', format: 'json', countryCode: 'PK' })
   const body = await getJson(`${GEOCODE_URL}?${params}`)
-  const place = body.results?.[0]
+  return body.results || []
+}
+
+async function findPlace(city) {
+  const { name, qualifiers } = parseCityQuery(city)
+  const results = name ? await searchGeocoder(name, GEOCODE_COUNT) : []
+  const place = pickPlace(results, qualifiers, name)
   if (!place) throw new WeatherError(404, `We couldn't find "${city}" in Pakistan. Check the spelling.`)
   return place
 }
@@ -212,6 +297,7 @@ async function buildWeather(city) {
   return {
     location: {
       name: place.name,
+      district: shortDistrict(place.admin2),
       region: place.admin1 || '',
       country: place.country || '',
       latitude: place.latitude,
@@ -237,6 +323,41 @@ export async function getWeatherFor(city) {
   if (cache.size >= CACHE_MAX_CITIES) cache.delete(cache.keys().next().value)
   cache.set(key, { data, expires: Date.now() + CACHE_MS })
   return data
+}
+
+/**
+ * Places in Pakistan whose name starts like `query`, for the search box. Words after a comma
+ * narrow the list to that district or province ("Gulshan e iqbal, kar"). Throws WeatherError.
+ */
+export async function getPlaceSuggestions(query) {
+  const { name, qualifiers } = parseCityQuery(query)
+  if (name.length < MIN_SEARCH_CHARS) return []
+
+  const key = [name, ...qualifiers].map(plain).join(",")
+  const cached = placeCache.get(key)
+  if (cached && cached.expires > Date.now()) return cached.data
+
+  const results = await searchGeocoder(name, GEOCODE_COUNT)
+  const data = toSuggestions(results.filter((place) => isInArea(place, qualifiers)))
+  if (placeCache.size >= CACHE_MAX_CITIES) placeCache.delete(placeCache.keys().next().value)
+  placeCache.set(key, { data, expires: Date.now() + CACHE_MS })
+  return data
+}
+
+export async function getPlaces(req, res, next) {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : ''
+  if (query.length > 80) {
+    return res.status(400).json({ success: false, message: 'Enter a shorter place name' })
+  }
+
+  try {
+    return res.json({ success: true, data: await getPlaceSuggestions(query) })
+  } catch (err) {
+    if (err instanceof WeatherError) {
+      return res.status(err.status).json({ success: false, message: err.message })
+    }
+    return next(err)
+  }
 }
 
 export async function getWeather(req, res, next) {
